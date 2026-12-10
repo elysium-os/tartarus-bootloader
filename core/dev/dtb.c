@@ -118,7 +118,7 @@ static void map_table(uintptr_t addr, size_t length) {
         }
     }
 
-    if(map_type == PMM_MAP_TYPE_RESERVED) { pmm_map_set(aligned_base, aligned_top - aligned_base, PMM_MAP_TYPE_DEVICE_TREE, true); }
+    if(map_type == PMM_MAP_TYPE_RESERVED || map_type == PMM_MAP_TYPE_FREE) { pmm_map_set(aligned_base, aligned_top - aligned_base, PMM_MAP_TYPE_DEVICE_TREE, true); }
 }
 
 void dtb_map_device_tree() {
