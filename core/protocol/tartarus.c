@@ -31,7 +31,8 @@
 #define AP_STACK_PGCNT 4
 
 #define HHDM_OFFSET 0xFFFF800000000000
-#define HHDM_CAST(TYPE, ADDRESS) ((__TARTARUS_PTR(TYPE))((uint64_t) (uintptr_t) (ADDRESS) + HHDM_OFFSET))
+#define HHDM_OFFSET_39BIT 0xFFFFFFC000000000
+#define HHDM_CAST(TYPE, ADDRESS) ((__TARTARUS_PTR(TYPE))((uint64_t) (uintptr_t) (ADDRESS) + g_hhdm_offset))
 #define HHDM_CAST_NULLABLE(TYPE, ADDRESS) ((ADDRESS) == nullptr ? (__TARTARUS_PTR(TYPE)) 0 : HHDM_CAST(TYPE, ADDRESS))
 
 #ifdef __ARCH_X86_64
@@ -43,6 +44,8 @@
 #else
 #error Unimplemented
 #endif
+
+static uint64_t g_hhdm_offset;
 
 [[noreturn]] void protocol_tartarus(protocol_tartarus_config_t *config, vfs_node_t *kernel_node, fb_t *fb) {
     log(LOG_LEVEL_INFO, "Tartarus Protocol Version %u.%u", MAJOR_VERSION, MINOR_VERSION);
@@ -68,6 +71,8 @@
     }
 
     ptm_address_space_t *address_space = arch_ptm_create_address_space();
+
+    g_hhdm_offset = PTM_VA_BITS(address_space) < 48 ? HHDM_OFFSET_39BIT : HHDM_OFFSET;
 
     // Freeze the memory map
     size_t frozen_map_size = g_pmm_map_size;
@@ -99,9 +104,9 @@
         if(base + length > hhdm_size) hhdm_size = base + length;
 
         arch_ptm_map(address_space, base, base, length, PTM_FLAG_READ | PTM_FLAG_WRITE | PTM_FLAG_EXEC);
-        arch_ptm_map(address_space, base, HHDM_OFFSET + base, length, PTM_FLAG_READ | PTM_FLAG_WRITE);
+        arch_ptm_map(address_space, base, g_hhdm_offset + base, length, PTM_FLAG_READ | PTM_FLAG_WRITE);
     }
-    log(LOG_LEVEL_INFO, "HHDM mapped at offset %#" LOGFMT_X64 " (of size %#" LOGFMT_X64 ")", HHDM_OFFSET, hhdm_size);
+    log(LOG_LEVEL_INFO, "HHDM mapped at offset %#" LOGFMT_X64 " (of size %#" LOGFMT_X64 ")", g_hhdm_offset, hhdm_size);
 
     heap_free(frozen_map);
 
@@ -116,7 +121,7 @@
         arch_ptm_map(
             address_space,
             (uint64_t) (uintptr_t) MATH_FLOOR(fb->address, PTM_PAGE_GRANULARITY),
-            (uint64_t) ((uintptr_t) MATH_FLOOR(fb->address, PTM_PAGE_GRANULARITY)) + HHDM_OFFSET,
+            (uint64_t) ((uintptr_t) MATH_FLOOR(fb->address, PTM_PAGE_GRANULARITY)) + g_hhdm_offset,
             MATH_CEIL(fb->size, PTM_PAGE_GRANULARITY),
             PTM_FLAG_READ | PTM_FLAG_WRITE
         );
@@ -126,6 +131,9 @@
     log(LOG_LEVEL_INFO, "Loading kernel");
     elf_loaded_image_t *kernel = elf_load(kernel_node, address_space);
     if(kernel == nullptr) panic("failed to load kernel");
+    if(kernel->aligned_vaddr < g_hhdm_offset + hhdm_size && g_hhdm_offset < kernel->aligned_vaddr + kernel->aligned_size) {
+        panic("kernel (%#" LOGFMT_X64 " / %#zx) overlaps the HHDM (%#" LOGFMT_X64 " / %#" LOGFMT_X64 ")", kernel->aligned_vaddr, kernel->aligned_size, g_hhdm_offset, hhdm_size);
+    }
     log(LOG_LEVEL_INFO, "Kernel loaded (entry=%#" LOGFMT_X64 ")", kernel->entry);
 
     // Load modules
@@ -174,7 +182,7 @@
     // Initialize SMP
     smp_cpu_t *cpus = smp_discover_cpus();
     if(config->enable_smp) {
-        smp_initialize_aps(cpus, address_space, AP_STACK_PGCNT, HHDM_OFFSET);
+        smp_initialize_aps(cpus, address_space, AP_STACK_PGCNT, g_hhdm_offset);
         log(LOG_LEVEL_INFO, "Initialized SMP");
     }
 
@@ -215,7 +223,7 @@
     boot_info->acpi_rsdp_address = (tartarus_paddr_t) (uintptr_t) rsdp;
     boot_info->bsp_entry_stack_size = BSP_STACK_PGCNT * PMM_GRANULARITY;
     boot_info->ap_entry_stack_size = AP_STACK_PGCNT * PMM_GRANULARITY;
-    boot_info->hhdm_offset = HHDM_OFFSET;
+    boot_info->hhdm_offset = g_hhdm_offset;
     boot_info->hhdm_size = hhdm_size;
     boot_info->kernel_segment_count = kernel->count;
     boot_info->kernel_segments = HHDM_CAST(tartarus_kernel_segment_t *, kernel_segments);
