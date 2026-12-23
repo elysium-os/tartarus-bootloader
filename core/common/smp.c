@@ -141,10 +141,19 @@ smp_cpu_t *smp_discover_cpus_device_tree() {
         if(!eshd_find_prop(dtb, current, "status", &status_prop)) continue;
         if(!eshd_bytes_eq_str(eshd_prop_value(dtb, status_prop), "okay") && !eshd_bytes_eq_str(eshd_prop_value(dtb, status_prop), "ok")) continue;
 
-        eshd_prop isa_base_prop;
-        if(!eshd_find_prop(dtb, current, "riscv,isa-base", &isa_base_prop)) continue;
-        if(!eshd_bytes_eq_str(eshd_prop_value(dtb, isa_base_prop), "rv64i")) {
-            log(LOG_LEVEL_WARN, "Rejecting non rv64i cpu");
+        eshd_prop isa_prop;
+        if(eshd_find_prop(dtb, current, "riscv,isa-base", &isa_prop)) {
+            if(!eshd_bytes_eq_str(eshd_prop_value(dtb, isa_prop), "rv64i")) {
+                log(LOG_LEVEL_WARN, "Rejecting non rv64i cpu");
+                continue;
+            }
+        } else if(eshd_find_prop(dtb, current, "riscv,isa", &isa_prop)) {
+            if(!eshd_bytes_starts_with_str(eshd_prop_value(dtb, isa_prop), "rv64i")) {
+                log(LOG_LEVEL_WARN, "Rejecting non rv64i cpu");
+                continue;
+            }
+        } else {
+            log(LOG_LEVEL_WARN, "Rejecting cpu, could not determine its ISA");
             continue;
         }
 

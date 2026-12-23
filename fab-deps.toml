@@ -16,4 +16,4 @@ revision = "9891629daf3703d0ddecd295772df7da82ab25b9"
 [esh]
 type = "git"
 url = "https://github.com/elysium-os/esh.git"
-revision = "13ccb911ac78b96012e44d26395a3cdbe02a842f"
+revision = "b619c8da74f506eb082d779473131601d05a3d75"
