@@ -19,6 +19,8 @@
 #define PTE_W ((uint64_t) (1ULL << 2))
 #define PTE_X ((uint64_t) (1ULL << 3))
 #define PTE_G ((uint64_t) (1ULL << 5))
+#define PTE_A ((uint64_t) (1ULL << 6))
+#define PTE_D ((uint64_t) (1ULL << 7))
 #define PTE_PPN_SHIFT 10
 #define PTE_PPN_MASK ((uint64_t) (((uint64_t) 1 << 44) - 1))
 
@@ -157,8 +159,8 @@ ptm_address_space_t *arch_ptm_create_address_space() {
 }
 
 static void map_page(ptm_address_space_t *address_space, uint64_t paddr, uint64_t vaddr, ptm_page_size_t page_size, bool readonly, bool exec_never) {
-    uint64_t leaf_flags = PTE_V | PTE_R;
-    if(!readonly) leaf_flags |= PTE_W;
+    uint64_t leaf_flags = PTE_V | PTE_R | PTE_A;
+    if(!readonly) leaf_flags |= PTE_W | PTE_D;
     if(!exec_never) leaf_flags |= PTE_X;
 
     int lowest_index;
