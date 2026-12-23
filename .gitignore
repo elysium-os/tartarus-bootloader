@@ -1,4 +1,5 @@
 build/
+fab-deps/
 
 .cache
 .clangd
