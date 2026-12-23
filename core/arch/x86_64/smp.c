@@ -9,7 +9,6 @@
 #include "memory/pmm.h"
 
 #include "arch/x86_64/cpu.h"
-#include "arch/x86_64/cpuid.h"
 #include "arch/x86_64/gdt.h"
 #include "arch/x86_64/lapic.h"
 #include "arch/x86_64/tsc.h"
@@ -36,7 +35,54 @@ extern nullptr_t g_apinit_end[];
 
 void *g_smp_reserved_init_page;
 
-void smp_initialize_aps(smp_cpu_t *cpu_list, ptm_address_space_t *address_space, uint64_t stack_pgcnt, uint64_t hhdm_offset) {
+smp_cpu_t *arch_smp_discover_cpus() {
+    madt_t *madt = (madt_t *) acpi_find_table(firmware_get_rdsp(), "APIC");
+    if(madt == nullptr) {
+        log(LOG_LEVEL_WARN, "Failed to find APIC table");
+        return nullptr;
+    }
+
+    smp_cpu_t *cpus = nullptr;
+    for(size_t count = sizeof(madt_t); count < madt->sdt_header.length; count += ((madt_record_t *) ((uintptr_t) madt + count))->length) {
+        madt_record_t *record = (madt_record_t *) ((uintptr_t) madt + count);
+
+        uint32_t lapic_id;
+        switch(record->type) {
+            case MADT_LAPIC: {
+                if(record->length < sizeof(madt_record_lapic_t)) {
+                    log(LOG_LEVEL_WARN, "Found MADT LAPIC record that is shorter than expected (%#x/%#zx)", record->length, sizeof(madt_record_lapic_t));
+                    continue;
+                }
+
+                madt_record_lapic_t *lapic_record = (madt_record_lapic_t *) record;
+                if((lapic_record->flags & MADT_LAPIC_FLAG_ENABLED) == 0) continue;
+                lapic_id = lapic_record->lapic_id;
+            } break;
+            case MADT_LX2APIC: {
+                if(record->length < sizeof(madt_record_x2apic_t)) {
+                    log(LOG_LEVEL_WARN, "Found MADT x2APIC record that is shorter than expected (%#x/%#zx)", record->length, sizeof(madt_record_x2apic_t));
+                    continue;
+                }
+
+                madt_record_x2apic_t *lapic_record = (madt_record_x2apic_t *) record;
+                if((lapic_record->flags & MADT_LAPIC_FLAG_ENABLED) == 0) continue;
+                lapic_id = lapic_record->lapic_id;
+            } break;
+        }
+
+        smp_cpu_t *cpu = heap_alloc(sizeof(smp_cpu_t));
+        cpu->init_failed = false;
+        cpu->park_address = nullptr;
+        cpu->lapic_id = lapic_id;
+        cpu->is_bsp = lapic_id == g_firmware.boot_cpu_id;
+        cpu->next = cpus;
+        cpus = cpu;
+    }
+
+    return cpus;
+}
+
+void arch_smp_initialize_aps(smp_cpu_t *cpu_list, ptm_address_space_t *address_space, uint64_t stack_pgcnt, uint64_t hhdm_offset) {
     size_t apinit_size = (uintptr_t) g_apinit_end - (uintptr_t) g_apinit_start;
     if(apinit_size + sizeof(ap_info_t) > PMM_GRANULARITY) panic("Unable to fit AP initialization code into a page");
     memcpy(g_smp_reserved_init_page, (void *) g_apinit_start, apinit_size);

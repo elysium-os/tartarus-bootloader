@@ -4,6 +4,10 @@
 
 #include <stdint.h>
 
+#define MADT_RINTC_FLAG_ENABLED (1 << 0)
+#define MADT_LAPIC_FLAG_ENABLED (1 << 0)
+#define MADT_GICC_FLAG_ENABLED (1 << 0)
+
 typedef struct [[gnu::packed]] {
     acpi_sdt_header_t sdt_header;
     uint32_t local_apic_address;

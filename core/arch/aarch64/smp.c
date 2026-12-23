@@ -18,8 +18,6 @@
 #define PSCI_COMPLIANT (1 << 0)
 #define PSCI_USE_HVC (1 << 1)
 
-#define GICC_FLAG_ENABLED (1 << 0)
-
 #define CYCLES_100K 100000
 
 // has to match boot_info in apinit.S
@@ -39,7 +37,38 @@ extern nullptr_t g_apinit_end[];
 extern int64_t apinit_smc(uint64_t mpidr, uint64_t entry, uint64_t context);
 extern int64_t apinit_hvc(uint64_t mpidr, uint64_t entry, uint64_t context);
 
-void smp_initialize_aps(smp_cpu_t *cpu_list, ptm_address_space_t *address_space, uint64_t stack_pgcnt, uint64_t hhdm_offset) {
+smp_cpu_t *arch_smp_discover_cpus() {
+    madt_t *madt = (madt_t *) acpi_find_table(firmware_get_rdsp(), "APIC");
+    if(madt == nullptr) {
+        log(LOG_LEVEL_WARN, "Failed to find APIC table");
+        return nullptr;
+    }
+
+    smp_cpu_t *cpus = nullptr;
+    for(size_t count = sizeof(madt_t); count < madt->sdt_header.length; count += ((madt_record_t *) ((uintptr_t) madt + count))->length) {
+        madt_record_t *record = (madt_record_t *) ((uintptr_t) madt + count);
+        if(record->type != MADT_GICC) continue;
+
+        if(record->length < sizeof(madt_record_gicc_t)) {
+            log(LOG_LEVEL_WARN, "Found MADT GICC record that is shorter than expected (%#x/%#zx)", record->length, sizeof(madt_record_gicc_t));
+            return nullptr;
+        }
+
+        madt_record_gicc_t *gicc_record = (madt_record_gicc_t *) record;
+        if((gicc_record->flags & MADT_GICC_FLAG_ENABLED) == 0) return nullptr;
+
+        smp_cpu_t *cpu = heap_alloc(sizeof(smp_cpu_t));
+        cpu->init_failed = false;
+        cpu->park_address = nullptr;
+        cpu->mpidr = gicc_record->mpidr;
+        cpu->is_bsp = gicc_record->mpidr == g_firmware.boot_cpu_id;
+        cpu->next = cpus;
+        cpus = cpu;
+    }
+    return cpus;
+}
+
+void arch_smp_initialize_aps(smp_cpu_t *cpu_list, ptm_address_space_t *address_space, uint64_t stack_pgcnt, uint64_t hhdm_offset) {
     fadt_t *fadt = (fadt_t *) acpi_find_table(firmware_get_rdsp(), "FACP");
     if(fadt == nullptr) panic("ACPI FADT table not present");
 

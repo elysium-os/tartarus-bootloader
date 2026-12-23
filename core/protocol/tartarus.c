@@ -180,10 +180,14 @@ static uint64_t g_hhdm_offset;
 #endif
 
     // Initialize SMP
-    smp_cpu_t *cpus = smp_discover_cpus();
+    smp_cpu_t *cpus = arch_smp_discover_cpus();
     if(config->enable_smp) {
-        smp_initialize_aps(cpus, address_space, AP_STACK_PGCNT, g_hhdm_offset);
-        log(LOG_LEVEL_INFO, "Initialized SMP");
+        if(cpus == nullptr) {
+            log(LOG_LEVEL_WARN, "Failed to detect smp cpu information, will not start APs!");
+        } else {
+            arch_smp_initialize_aps(cpus, address_space, AP_STACK_PGCNT, g_hhdm_offset);
+            log(LOG_LEVEL_INFO, "Initialized SMP");
+        }
     }
 
     // Setup boot info
