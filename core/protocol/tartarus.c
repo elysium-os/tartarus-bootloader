@@ -266,11 +266,11 @@
         bsp_cpu->state = TARTARUS_CPU_STATE_OK;
 
 #if defined(__ARCH_X86_64)
-        bsp_cpu->lapic_id = firmware_get()->boot_cpu_id;
+        bsp_cpu->lapic_id = g_firmware.boot_cpu_id;
 #elif defined(__ARCH_RISCV64)
-        bsp_cpu->hart_id = firmware_get()->boot_cpu_id;
+        bsp_cpu->hart_id = g_firmware.boot_cpu_id;
 #elif defined(__ARCH_AARCH64)
-        bsp_cpu->mpidr = firmware_get()->boot_cpu_id;
+        bsp_cpu->mpidr = g_firmware.boot_cpu_id;
 #endif
 
         bsp_cpu->park_address = (__TARTARUS_PTR(tartarus_vaddr_t *)) 0;

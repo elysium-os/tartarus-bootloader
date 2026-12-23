@@ -44,7 +44,7 @@ static inline smp_cpu_t *parse_x2apic_entry(madt_record_t *record) {
     cpu->init_failed = false;
     cpu->park_address = nullptr;
     cpu->lapic_id = lapic_record->lapic_id;
-    cpu->is_bsp = lapic_record->lapic_id == firmware_get()->boot_cpu_id;
+    cpu->is_bsp = lapic_record->lapic_id == g_firmware.boot_cpu_id;
     return cpu;
 }
 #endif
