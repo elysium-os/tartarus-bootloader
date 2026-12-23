@@ -8,7 +8,8 @@
 #include "lib/string.h"
 #include "memory/heap.h"
 #include "memory/pmm.h"
-#include "smoldtb.h"
+
+#include <esh_dtb.h>
 
 #if defined(__ARCH_X86_64)
 #define LAPIC_FLAG_ENABLED (1 << 0)
@@ -26,7 +27,7 @@ static inline smp_cpu_t *parse_lapic_entry(madt_record_t *record) {
     cpu->init_failed = false;
     cpu->park_address = nullptr;
     cpu->lapic_id = lapic_record->lapic_id;
-    cpu->is_bsp = lapic_record->lapic_id == firmware_get()->boot_cpu_id;
+    cpu->is_bsp = lapic_record->lapic_id == g_firmware.boot_cpu_id;
     return cpu;
 }
 
@@ -64,7 +65,7 @@ static inline smp_cpu_t *parse_gicc_entry(madt_record_t *record) {
     cpu->init_failed = false;
     cpu->park_address = nullptr;
     cpu->mpidr = gicc_record->mpidr;
-    cpu->is_bsp = gicc_record->mpidr == firmware_get()->boot_cpu_id;
+    cpu->is_bsp = gicc_record->mpidr == g_firmware.boot_cpu_id;
     return cpu;
 }
 #endif
@@ -85,7 +86,7 @@ static inline smp_cpu_t *parse_rintc_entry(madt_record_t *record) {
     cpu->init_failed = false;
     cpu->park_address = nullptr;
     cpu->hartid = rintc_record->hartid;
-    cpu->is_bsp = rintc_record->hartid == firmware_get()->boot_cpu_id;
+    cpu->is_bsp = rintc_record->hartid == g_firmware.boot_cpu_id;
     return cpu;
 }
 #endif
@@ -125,33 +126,36 @@ smp_cpu_t *smp_discover_cpus_acpi() {
 
 smp_cpu_t *smp_discover_cpus_device_tree() {
 #if defined(__ARCH_RISCV64)
+    eshd_dtb *dtb = firmware_get_dtb();
+    if(dtb == nullptr) return nullptr;
+
     smp_cpu_t *cpus = nullptr;
-    for(dtb_node *node = dtb_find_compatible(nullptr, "riscv"); node != nullptr; node = dtb_find_compatible(node, "riscv")) {
-        dtb_prop *device_type = dtb_find_prop(node, "device_type");
-        if(!device_type) continue;
 
-        const char *type = dtb_read_prop_string(device_type, 0);
-        if(!string_eq(type, "cpu")) continue;
+    eshd_node current = eshd_root(dtb);
+    while(eshd_find_next_compatible(dtb, current, "riscv", &current)) {
+        eshd_prop device_type_prop;
+        if(!eshd_find_prop(dtb, current, "device_type", &device_type_prop)) continue;
+        if(!eshd_bytes_eq_str(eshd_prop_value(dtb, device_type_prop), "cpu")) continue;
 
-        dtb_prop *status_prop = dtb_find_prop(node, "status");
-        if(!status_prop) continue;
+        eshd_prop status_prop;
+        if(!eshd_find_prop(dtb, current, "status", &status_prop)) continue;
+        if(!eshd_bytes_eq_str(eshd_prop_value(dtb, status_prop), "okay") && !eshd_bytes_eq_str(eshd_prop_value(dtb, status_prop), "ok")) continue;
 
-        const char *status = dtb_read_prop_string(status_prop, 0);
-        if(!string_eq(status, "okay") && !string_eq(status, "ok")) { continue; }
-
-        dtb_prop *isa_base_prop = dtb_find_prop(node, "riscv,isa-base");
-        if(!isa_base_prop) continue;
-
-        const char *isa_base = dtb_read_prop_string(isa_base_prop, 0);
-        if(!string_eq(isa_base, "rv64i")) {
+        eshd_prop isa_base_prop;
+        if(!eshd_find_prop(dtb, current, "riscv,isa-base", &isa_base_prop)) continue;
+        if(!eshd_bytes_eq_str(eshd_prop_value(dtb, isa_base_prop), "rv64i")) {
             log(LOG_LEVEL_WARN, "Rejecting non rv64i cpu");
             continue;
         }
 
-        dtb_prop *hart_id_prop = dtb_find_prop(node, "reg");
-        if(!hart_id_prop) { continue; }
-        uint64_t hart_id;
-        dtb_read_prop_1(hart_id_prop, 1, &hart_id);
+        eshd_prop reg_prop;
+        if(!eshd_find_prop(dtb, current, "reg", &reg_prop)) continue;
+
+        uint32_t hart_id;
+        if(!eshd_bytes_extract_u32(eshd_prop_value(dtb, reg_prop), 0, &hart_id)) {
+            log(LOG_LEVEL_WARN, "Rejecting cpu with empty reg property");
+            continue;
+        }
 
         smp_cpu_t *cpu = heap_alloc(sizeof(smp_cpu_t));
         cpu->next = cpus;
@@ -160,12 +164,11 @@ smp_cpu_t *smp_discover_cpus_device_tree() {
         cpu->init_failed = false;
         cpu->park_address = nullptr;
         cpu->hartid = hart_id;
-        cpu->is_bsp = cpu->hartid == firmware_get()->boot_cpu_id;
+        cpu->is_bsp = hart_id == g_firmware.boot_cpu_id;
     }
 
     return cpus;
 #else
-    log(LOG_LEVEL_WARN, "Device tree support for this platform is unimplemented");
     return nullptr;
 #endif
 }

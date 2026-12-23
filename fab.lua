@@ -21,7 +21,7 @@ local options = {
 local cc = c.get_clang()
 assert(cc ~= nil, "No viable C compiler found")
 
-local linker = ld.get_linker()
+local linker = ld.get_linker("ld.lld")
 assert(linker ~= nil, "No viable linker found")
 
 -- Rules
@@ -39,8 +39,7 @@ local objcopy_rule = fab.define_rule(
 -- Common Dependencies
 local freestanding_c_headers = fab.dependency("freestanding-c-headers")
 local cc_runtime = fab.dependency("cc-runtime")
-
-local smoldtb = fab.dependency("smoldtb")
+local esh = fab.dependency("esh")
 
 -- Common
 local core_sources = sources(
@@ -48,13 +47,11 @@ local core_sources = sources(
     cc_runtime / "src/cc-runtime.c"
 )
 
-local smoldtb_sources = sources(smoldtb / "smoldtb.c")
-
 local include_dirs = {
     c.include_dir(project_dir),
     c.include_dir(project_dir / "core"),
     c.include_dir(freestanding_c_headers / "include"),
-    c.include_dir(smoldtb)
+    c.include_dir(esh)
 }
 
 local flags = {
@@ -273,21 +270,13 @@ if architecture == "x86_64" then
     generators.asm = function(sources) return asmc:generate(sources, flags.asm) end
 
     if firmware == "bios" then
-        local bootsector = fab.resolve_source(project_dir / "boot/x86_64-bios.asm")
-        install["share/tartarus/x86_64-bios.bin"] = asmc:assemble("x86_64-bios.bin", bootsector, { "-f", "bin" })
+        local bootsector_source = fab.resolve_source(project_dir / "boot/x86_64-bios.asm")
+
+        install["share/tartarus/x86_64-bios.bin"] = asmc:assemble("x86_64-bios.bin", bootsector_source, { "-f", "bin" })
     end
 end
 
-local smoldtb_cflags = {}
-table.extend(smoldtb_cflags, flags.c)
-table.extend(smoldtb_cflags, {
-    "-Wno-unused-function",
-    "-Wno-tautological-overlap-compare",
-})
-
 local core_objects = generate(core_sources, generators)
-table.extend(core_objects, cc:generate(smoldtb_sources, smoldtb_cflags, include_dirs))
-
 local core = linker:link("tartarus.elf", core_objects, flags.ld, linker_script)
 local binary = objcopy_rule:build("tartarus.bin", { core }, {})
 

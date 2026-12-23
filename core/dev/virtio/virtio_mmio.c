@@ -106,6 +106,7 @@ void virtio_mmio_register(uintptr_t addr, size_t size) {
         return;
     }
 
+
     uint32_t version = virtio_mmio_read(slot, VIRTIO_MMIO_VERSION);
     if(version != VIRTIO_MMIO_VERSION_MODERN) {
         log(LOG_LEVEL_WARN, "rejecting virtio-mmio @ 0x%zx | unsupported version %u (legacy is not supported)", addr, version);

@@ -2,8 +2,6 @@
 
 #include "lib/format.h"
 
-#include <stddef.h>
-
 static log_sink_t *g_sinks = nullptr;
 
 static void internal_fmt_list(log_level_t level, const char *fmt, va_list list) {

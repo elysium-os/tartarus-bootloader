@@ -5,13 +5,12 @@
 #include "dev/acpi/tables/rhct.h"
 #include "dev/firmware.h"
 #include "lib/mem.h"
-#include "lib/string.h"
 #include "memory/heap.h"
 #include "memory/pmm.h"
-#include "smoldtb.h"
 
 #include "arch/riscv64/csr.h"
 
+#include <esh_dtb.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -29,49 +28,51 @@
 
 #define PAGE_SIZE_AT_LEVEL(level) ((uint64_t) PTM_PAGE_SIZE_4K << (9 * ((int) (level) - 1)))
 
-static size_t detect_max_level_count_device_tree() {
-    dtb_node *cpus = dtb_find("/cpus");
-    if(cpus == nullptr) {
+static size_t detect_max_level_count_device_tree(eshd_dtb *dtb) {
+    eshd_node root = eshd_root(dtb);
+
+    eshd_node cpus_node;
+    if(!eshd_find_child(dtb, root, "cpus", &cpus_node)) {
         log(LOG_LEVEL_WARN, "fdt: /cpus node not found");
         return 0;
     }
 
-    for(dtb_node *node = dtb_get_child(cpus); node; node = dtb_get_sibling(node)) {
-        dtb_prop *device_type = dtb_find_prop(node, "device_type");
-        if(!device_type) continue;
+    eshd_node node;
+    for(bool found = eshd_first_child(dtb, cpus_node, &node); found; found = eshd_next_sibling(dtb, node, &node)) {
+        eshd_prop device_type_prop;
+        if(!eshd_find_prop(dtb, node, "device_type", &device_type_prop)) continue;
 
-        const char *type = dtb_read_prop_string(device_type, 0);
-        if(!string_eq(type, "cpu")) continue;
+        eshd_bytes device_type = eshd_prop_value(dtb, device_type_prop);
+        if(!eshd_bytes_eq_str(device_type, "cpu")) continue;
 
-        dtb_prop *status_prop = dtb_find_prop(node, "status");
-        if(!status_prop) continue;
+        eshd_prop status_prop;
+        if(!eshd_find_prop(dtb, node, "status", &status_prop)) continue;
 
-        const char *status = dtb_read_prop_string(status_prop, 0);
-        if(!string_eq(status, "okay") && !string_eq(status, "ok")) { continue; }
+        eshd_bytes status = eshd_prop_value(dtb, status_prop);
+        if(!eshd_bytes_eq_str(status, "okay") && !eshd_bytes_eq_str(status, "ok")) continue;
 
-        dtb_prop *mmu_prop = dtb_find_prop(node, "mmu-type");
-        if(!mmu_prop) continue;
+        eshd_prop mmu_prop;
+        if(!eshd_find_prop(dtb, node, "mmu-type", &mmu_prop)) continue;
 
-        const char *mmu = dtb_read_prop_string(mmu_prop, 0);
+        eshd_bytes mmu = eshd_prop_value(dtb, mmu_prop);
 
-        if(mmu) {
-            if(string_eq(mmu, "riscv,sv57")) {
-                log(LOG_LEVEL_DEBUG, "ptm: mmu-type = \"%s\"", mmu);
-                return 5;
-            }
-            if(string_eq(mmu, "riscv,sv48")) {
-                log(LOG_LEVEL_DEBUG, "ptm: mmu-type = \"%s\"", mmu);
-                return 4;
-            }
-            if(string_eq(mmu, "riscv,sv39")) {
-                log(LOG_LEVEL_DEBUG, "ptm: mmu-type = \"%s\"", mmu);
-                return 3;
-            }
-            log(LOG_LEVEL_DEBUG, "fdt: unknown mmu-type \"%s\"", mmu);
-            panic("unsupported mmu type");
+        if(eshd_bytes_eq_str(mmu, "riscv,sv57")) {
+            log(LOG_LEVEL_DEBUG, "ptm: mmu-type = \"%.*s\"", (int) mmu.length, (const char *) mmu.ptr);
+            return 5;
         }
 
-        break;
+        if(eshd_bytes_eq_str(mmu, "riscv,sv48")) {
+            log(LOG_LEVEL_DEBUG, "ptm: mmu-type = \"%.*s\"", (int) mmu.length, (const char *) mmu.ptr);
+            return 4;
+        }
+
+        if(eshd_bytes_eq_str(mmu, "riscv,sv39")) {
+            log(LOG_LEVEL_DEBUG, "ptm: mmu-type = \"%.*s\"", (int) mmu.length, (const char *) mmu.ptr);
+            return 3;
+        }
+
+        log(LOG_LEVEL_DEBUG, "fdt: unknown mmu-type \"%.*s\"", (int) mmu.length, (const char *) mmu.ptr);
+        panic("unsupported mmu type");
     }
 
     log(LOG_LEVEL_WARN, "could not determine mmu level count from device tree");
@@ -121,8 +122,9 @@ static size_t detect_max_level_count_acpi() {
 static size_t detect_max_level_count() {
     size_t level_count = 0;
 
-    if(firmware_get_dtb() != nullptr) {
-        level_count = detect_max_level_count_device_tree();
+    eshd_dtb *dtb = firmware_get_dtb();
+    if(dtb != nullptr) {
+        level_count = detect_max_level_count_device_tree(dtb);
         if(level_count != 0) { return level_count; }
     }
 

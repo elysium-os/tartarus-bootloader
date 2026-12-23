@@ -4,12 +4,10 @@
 #include "arch/dtb.h"
 #include "dev/dtb.h"
 
-static firmware_t g_firmware;
-
-firmware_t *firmware_get() {
-    return &g_firmware;
-}
-
+firmware_t g_firmware = {
+    .dtb = nullptr,
+    .rsdp = nullptr,
+};
 
 void *firmware_get_rdsp() {
     static bool cached = false;
@@ -20,14 +18,14 @@ void *firmware_get_rdsp() {
     return g_firmware.rsdp;
 }
 
-void *firmware_get_dtb() {
+eshd_dtb *firmware_get_dtb() {
     static bool cached = false;
     if(cached || g_firmware.dtb != nullptr) { return g_firmware.dtb; }
 
-    g_firmware.dtb = arch_dtb_find_dtb();
-    cached = true;
+    void *dtb_blob = arch_dtb_find_dtb();
+    if(dtb_blob != nullptr) g_firmware.dtb = dtb_init(dtb_blob);
 
-    if(g_firmware.dtb != nullptr) { dtb_early_init(g_firmware.dtb); }
+    cached = true;
 
     return g_firmware.dtb;
 }

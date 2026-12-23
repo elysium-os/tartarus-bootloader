@@ -2,74 +2,64 @@
 
 #include "arch/ptm.h"
 #include "common/log.h"
-#include "common/panic.h"
 #include "dev/firmware.h"
 #include "dev/virtio/virtio_mmio.h"
 #include "memory/pmm.h"
 
-#include <smoldtb.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
-#define DTB_ARENA_SIZE (256 * 1024)
+static eshd_dtb g_dtb;
 
-// device trees need to be usable *before* memory map init
-static uint8_t g_dtb_arena[DTB_ARENA_SIZE];
-static size_t g_dtb_arena_used;
+eshd_dtb *dtb_init(void *dtb_pointer) {
+    eshd_result result = eshd_init(dtb_pointer, 0, &g_dtb);
+    if(result != ESHD_RESULT_OK) {
+        log(LOG_LEVEL_WARN, "dtb: rejected device tree blob at %#" LOGFMT_XPTR " (result %u)", (uintptr_t) dtb_pointer, result);
+        return nullptr;
+    }
 
-static void *dtb_malloc(size_t length) {
-    size_t offset = (g_dtb_arena_used + 15) & ~(size_t) 15;
-    if(offset + length > DTB_ARENA_SIZE) return nullptr;
-    g_dtb_arena_used = offset + length;
-    return &g_dtb_arena[offset];
+    return &g_dtb;
 }
 
-static void dtb_free(void *ptr, size_t length) {
-    (void) ptr;
-    (void) length;
+static uint64_t read_cells(eshd_bytes bytes, size_t index, uint32_t count) {
+    uint64_t value = 0;
+    for(uint32_t i = 0; i < count; i++) {
+        uint32_t cell = 0;
+        eshd_bytes_extract_u32(bytes, index + i, &cell);
+        value = (value << 32) | cell;
+    }
+    return value;
 }
 
-static void dtb_on_error(const char *why) {
-    panic("dtb: %s", why);
-}
+void dtb_for_each_reg(eshd_dtb *dtb, eshd_node parent, eshd_node node, void (*fn)(uintptr_t base, size_t length)) {
+    eshd_prop prop;
 
-bool dtb_early_init(void *dtb_pointer) {
-    dtb_ops ops = {
-        .malloc = dtb_malloc,
-        .free = dtb_free,
-        .on_error = dtb_on_error,
-    };
+    uint32_t addr_cells = 2;
+    uint32_t size_cells = 1;
+    if(eshd_find_prop(dtb, parent, "#address-cells", &prop)) eshd_bytes_extract_u32(eshd_prop_value(dtb, prop), 0, &addr_cells);
+    if(eshd_find_prop(dtb, parent, "#size-cells", &prop)) eshd_bytes_extract_u32(eshd_prop_value(dtb, prop), 0, &size_cells);
 
-    return dtb_init((uintptr_t) dtb_pointer, ops);
-}
+    if(!eshd_find_prop(dtb, node, "reg", &prop)) return;
 
-static void get_cells(dtb_node *parent, smoldtb_value *addr_cells, smoldtb_value *size_cells) {
-    *addr_cells = 2;
-    *size_cells = 1;
+    if(addr_cells == 0 || addr_cells > 2 || size_cells > 2) {
+        log(LOG_LEVEL_WARN, "dtb: unsupported reg layout (#address-cells = %u, #size-cells = %u)", addr_cells, size_cells);
+        return;
+    }
 
-    dtb_prop *p;
-    if((p = dtb_find_prop(parent, "#address-cells"))) dtb_read_prop_1(p, 1, addr_cells);
-    if((p = dtb_find_prop(parent, "#size-cells"))) dtb_read_prop_1(p, 1, size_cells);
-}
+    eshd_bytes reg = eshd_prop_value(dtb, prop);
 
-static void for_each_reg(dtb_node *child, void (*fn)(uintptr_t base, size_t len)) {
-    smoldtb_value addr_cells, size_cells;
-    get_cells(dtb_get_parent(child), &addr_cells, &size_cells);
+    size_t entry_cells = addr_cells + size_cells;
+    if(reg.length % (entry_cells * 4) != 0) {
+        log(LOG_LEVEL_WARN, "dtb: reg property length %zu is not a multiple of %zu cells", reg.length, entry_cells);
+        return;
+    }
 
-    dtb_prop *reg = dtb_find_prop(child, "reg");
-    if(!reg) return;
-
-    dtb_pair layout = {
-        .a = addr_cells,
-        .b = size_cells,
-    };
-
-    size_t pairs = dtb_read_prop_2(reg, layout, nullptr);
-    dtb_pair *values = __builtin_alloca(pairs * sizeof(dtb_pair));
-
-    dtb_read_prop_2(reg, layout, values);
-    for(size_t i = 0; i < pairs; i++) fn((uintptr_t) values[i].a, (size_t) values[i].b);
+    for(size_t index = 0; index < reg.length / 4; index += entry_cells) {
+        uint64_t base = read_cells(reg, index, addr_cells);
+        uint64_t length = read_cells(reg, index + addr_cells, size_cells);
+        fn((uintptr_t) base, (size_t) length);
+    }
 }
 
 typedef struct {
@@ -77,19 +67,34 @@ typedef struct {
     void (*register_device)(uintptr_t base, size_t len);
 } dtb_driver_t;
 
-// Matches "compatible" string in device tree
 static const dtb_driver_t g_dtb_drivers[] = {
     {"virtio,mmio", virtio_mmio_register},
 };
 
 void dtb_init_devices() {
+    eshd_dtb *dtb = firmware_get_dtb();
+    if(dtb == nullptr) {
+        log(LOG_LEVEL_WARN, "dtb: no device tree, skipping device discovery");
+        return;
+    }
+
     for(size_t i = 0; i < sizeof(g_dtb_drivers) / sizeof(g_dtb_drivers[0]); i++) {
         const dtb_driver_t *driver = &g_dtb_drivers[i];
 
-        for(dtb_node *node = dtb_find_compatible(nullptr, driver->compatible); node != nullptr; node = dtb_find_compatible(node, driver->compatible)) { for_each_reg(node, driver->register_device); }
+        eshd_node current = eshd_root(dtb);
+        while(eshd_find_next_compatible(dtb, current, driver->compatible, &current)) {
+            eshd_node parent;
+            if(!eshd_parent(dtb, current, &parent)) {
+                log(LOG_LEVEL_WARN, "Failed to find parent of compatible dtb node");
+                continue;
+            }
+
+            dtb_for_each_reg(dtb, parent, current, driver->register_device);
+        }
     }
 }
 
+// TODO: duplicate from acpi
 static bool check_padding(uint64_t base, uint64_t length) {
     uint64_t top = base + length;
 
@@ -102,6 +107,7 @@ static bool check_padding(uint64_t base, uint64_t length) {
     return true;
 }
 
+// TODO: duplicate from acpi
 static void map_table(uintptr_t addr, size_t length) {
     uint64_t aligned_base = MATH_FLOOR(addr, PTM_PAGE_GRANULARITY);
     uint64_t aligned_top = MATH_CEIL(addr + length, PTM_PAGE_GRANULARITY);
@@ -122,8 +128,8 @@ static void map_table(uintptr_t addr, size_t length) {
 }
 
 void dtb_map_device_tree() {
-    uintptr_t address = (uintptr_t) firmware_get_dtb();
-    size_t size = dtb_query_total_size(address);
+    eshd_dtb *dtb = firmware_get_dtb();
+    if(dtb == nullptr) return;
 
-    map_table(address, size);
+    map_table(dtb->base, dtb->length);
 }

@@ -13,12 +13,7 @@ type = "git"
 url = "https://github.com/osdev0/cc-runtime.git"
 revision = "9891629daf3703d0ddecd295772df7da82ab25b9"
 
-[smoldtb]
-type = "git"
-url = "https://github.com/DeanoBurrito/smoldtb.git"
-revision = "72d3f8596fb91244e646944e09dcd93e1be03140"
-
 [esh]
 type = "git"
 url = "https://github.com/elysium-os/esh.git"
-revision = "4a78b0e46d5a4fe7ee4c6f52c6ba04ea6b18b73c"
+revision = "13ccb911ac78b96012e44d26395a3cdbe02a842f"

@@ -123,7 +123,7 @@ void pmm_map_set(uint64_t base, uint64_t length, pmm_map_type_t type, bool force
 
 void pmm_map_add(uint64_t base, uint64_t length, pmm_map_type_t type) {
     if(SANITIZE_TYPE(type)) {
-        uint64_t difference = PMM_GRANULARITY - (base % PMM_GRANULARITY);
+        uint64_t difference = MATH_CEIL(base, PMM_GRANULARITY) - base;
         if(difference >= length) return;
 
         base += difference;

@@ -54,9 +54,7 @@ static uint32_t get_boot_hartid(EFI_SYSTEM_TABLE *st) {
 #endif
 
 #if defined(__ARCH_RISCV64)
-    firmware_get()->boot_cpu_id = get_boot_hartid(system_table);
-    firmware_get()->dtb = nullptr;
-    firmware_get()->rsdp = nullptr;
+    g_firmware.boot_cpu_id = get_boot_hartid(system_table);
 #endif
 
     arch_cpu_init();

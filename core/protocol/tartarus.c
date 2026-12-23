@@ -57,14 +57,15 @@
     }
 
     // Find device tree
-    void *dtb = nullptr;
-    dtb = firmware_get_dtb();
-    if(dtb == nullptr) {
+    uintptr_t dtb = 0;
+    eshd_dtb *eshd_dtb = firmware_get_dtb();
+    if(eshd_dtb == nullptr) {
         log(LOG_LEVEL_WARN, "could not locate device tree");
     } else {
+        dtb = eshd_dtb->base;
         dtb_map_device_tree();
+        log(LOG_LEVEL_INFO, "Device tree found at %" LOGFMT_XPTR, dtb);
     }
-    log(LOG_LEVEL_INFO, "Device tree found at %" LOGFMT_XPTR, (uintptr_t) dtb);
 
     ptm_address_space_t *address_space = arch_ptm_create_address_space();
 
@@ -210,7 +211,7 @@
     }
 
     tartarus_boot_info_t *boot_info = heap_alloc(sizeof(tartarus_boot_info_t));
-    boot_info->device_tree_address = (tartarus_paddr_t) (uintptr_t) dtb;
+    boot_info->device_tree_address = (tartarus_paddr_t) dtb;
     boot_info->acpi_rsdp_address = (tartarus_paddr_t) (uintptr_t) rsdp;
     boot_info->bsp_entry_stack_size = BSP_STACK_PGCNT * PMM_GRANULARITY;
     boot_info->ap_entry_stack_size = AP_STACK_PGCNT * PMM_GRANULARITY;

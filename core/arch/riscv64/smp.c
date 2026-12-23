@@ -1,16 +1,8 @@
 #include "arch/smp.h"
 
 #include "common/log.h"
-#include "common/panic.h"
-#include "dev/acpi.h"
-#include "dev/acpi/tables/fadt.h"
-#include "dev/acpi/tables/madt.h"
-#include "dev/firmware.h"
-#include "lib/mem.h"
-#include "lib/string.h"
 #include "memory/heap.h"
 #include "memory/pmm.h"
-#include "smoldtb.h"
 
 #include "arch/riscv64/cpu.h"
 #include "arch/riscv64/csr.h"

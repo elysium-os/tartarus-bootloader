@@ -1,16 +1,18 @@
 #pragma once
+
+#include <esh_dtb.h>
 #include <stdint.h>
 
 typedef struct {
     // dtb and rsdp can be null
-    void *dtb;
+    eshd_dtb *dtb;
     void *rsdp;
 
     // lapic, mpidr, hartid of the boot core
     uint64_t boot_cpu_id;
 } firmware_t;
 
-firmware_t *firmware_get();
+extern firmware_t g_firmware;
 
 void *firmware_get_rdsp();
-void *firmware_get_dtb();
+eshd_dtb *firmware_get_dtb();

@@ -1,3 +1,4 @@
+#include "arch/cpu.h"
 #include "arch/fb.h"
 #include "arch/smp.h"
 #include "common/log.h"

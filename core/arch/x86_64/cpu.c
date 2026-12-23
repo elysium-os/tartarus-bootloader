@@ -37,7 +37,7 @@ void arch_cpu_init() {
     log(LOG_LEVEL_INFO, "BSP ID: %u", bsp_id);
     if(bsp_id != x86_64_lapic_id()) panic("Current lapic id does not match BSP id");
 
-    firmware_get()->boot_cpu_id = bsp_id;
+    g_firmware.boot_cpu_id = bsp_id;
 }
 
 [[noreturn]] void arch_cpu_halt() {

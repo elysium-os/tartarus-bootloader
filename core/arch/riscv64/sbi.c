@@ -2,6 +2,9 @@
 
 #include <stdint.h>
 
+#define SBI_EXT_LEGACY_PUTCHAR 1
+#define SBI_EXT_HSM 0x48534D
+
 static inline sbiret_t sbi_call(long eid, long fid, long a0, long a1, long a2) {
     register long r0 asm("a0") = a0;
     register long r1 asm("a1") = a1;
@@ -9,11 +12,8 @@ static inline sbiret_t sbi_call(long eid, long fid, long a0, long a1, long a2) {
     register long r6 asm("a6") = fid;
     register long r7 asm("a7") = eid;
     asm volatile("ecall" : "+r"(r0), "+r"(r1) : "r"(r2), "r"(r6), "r"(r7) : "memory");
-    return (sbiret_t) {r0, r1};
+    return (sbiret_t) { .error = r0, .value = r1 };
 }
-
-#define SBI_EXT_LEGACY_PUTCHAR 1
-#define SBI_EXT_HSM 0x48534D
 
 void sbi_legacy_putc(char ch) {
     sbi_call(SBI_EXT_LEGACY_PUTCHAR, 0, ch, 0, 0);

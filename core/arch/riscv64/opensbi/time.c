@@ -2,42 +2,40 @@
 
 #include "common/log.h"
 #include "common/panic.h"
-#include "dev/acpi.h"
-#include "dev/acpi/tables/rhct.h"
 #include "dev/firmware.h"
-#include "smoldtb.h"
+
+#include <esh_dtb.h>
+#include <stddef.h>
+#include <stdint.h>
 
 static uint64_t get_timebase_freq() {
-    if(firmware_get_rdsp()) {
-        rhct_t *rhct = (rhct_t *) acpi_find_table(firmware_get_rdsp(), "RHCT");
-        if(rhct != nullptr) {
-            log(LOG_LEVEL_WARN, "Failed to find RHCT table");
-        } else {
-            return rhct->time_base_frequency;
-        }
+    eshd_dtb *dtb = firmware_get_dtb();
+    if(dtb == nullptr) {
+        log(LOG_LEVEL_WARN, "dtb missing");
+        return 0;
     }
 
-    dtb_node *cpus = dtb_find("/cpus");
-    if(cpus == nullptr) {
-        log(LOG_LEVEL_WARN, "/cpus node not found");
-        panic("failed to detect timebase frequency");
+    eshd_node cpus;
+    if(!eshd_find_child(dtb, eshd_root(dtb), "cpus", &cpus)) {
+        log(LOG_LEVEL_WARN, "/cpus dtb node not found");
+        return 0;
     }
 
-    dtb_prop *prop = dtb_find_prop(cpus, "timebase-frequency");
-    if(prop == nullptr) {
-        log(LOG_LEVEL_WARN, "timebase-frequency property not found in /cpus node");
-        panic("failed to detect timebase frequency");
+    eshd_prop prop;
+    if(!eshd_find_prop(dtb, cpus, "timebase-frequency", &prop)) {
+        log(LOG_LEVEL_WARN, "timebase-frequency property not found in /cpus dtb node");
+        return 0;
     }
 
-    size_t value = 0;
-    if(dtb_read_prop_1(prop, 1, &value) == 0) {
+    uint32_t value;
+    if(!eshd_bytes_extract_u32(eshd_prop_value(dtb, prop), 0, &value)) {
         log(LOG_LEVEL_WARN, "timebase-frequency property is empty");
-        panic("failed to detect timebase frequency");
+        return 0;
     }
 
-    uint64_t frequency = value;
-    log(LOG_LEVEL_INFO, "timebase-frequency = %llu Hz", (unsigned long long) frequency);
-    return frequency;
+    log(LOG_LEVEL_INFO, "timebase-frequency = %u Hz", value);
+
+    return value;
 }
 
 static inline uint64_t get_rdtime(void) {
@@ -48,10 +46,11 @@ static inline uint64_t get_rdtime(void) {
 
 time_t arch_time() {
     static bool cached = false;
-    static uint64_t freq = 0;
+    static uint64_t freq;
 
     if(!cached) {
         freq = get_timebase_freq();
+        if(freq == 0) panic("failed to detect timebase-frequency");
         cached = true;
     }
 

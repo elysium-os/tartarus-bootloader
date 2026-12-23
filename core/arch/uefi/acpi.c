@@ -4,10 +4,6 @@
 
 #include "arch/uefi/uefi.h"
 
-static bool compare_guid(EFI_GUID *a, EFI_GUID *b) {
-    return memcmp(a, b, sizeof(EFI_GUID)) == 0;
-}
-
 static bool checksum(void *src, size_t count) {
     uint8_t sum = 0;
     for(size_t i = 0; i < count; i++) sum += ((uint8_t *) src)[i];
