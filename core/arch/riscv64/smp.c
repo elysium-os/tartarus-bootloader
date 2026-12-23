@@ -3,6 +3,7 @@
 #include "common/log.h"
 #include "dev/acpi.h"
 #include "dev/acpi/tables/madt.h"
+#include "dev/acpi/tables/rhct.h"
 #include "dev/firmware.h"
 #include "esh_dtb.h"
 #include "memory/heap.h"
@@ -20,6 +21,11 @@
 #define ISA_EXT(C) (1u << ((C) - 'a'))
 #define ISA_BASELINE (ISA_EXT('i') | ISA_EXT('m') | ISA_EXT('a') | ISA_EXT('f') | ISA_EXT('d') | ISA_EXT('c'))
 
+// has to match corresponding values in apinit.S
+#define AP_INIT_OK 67
+#define AP_INIT_SATP_UNSUPPORTED 68
+
+// has to match boot_info in apinit.S
 typedef struct {
     uint64_t init;
     uint64_t stack;
@@ -93,6 +99,53 @@ static bool is_cpu_bootable(eshd_dtb *dtb, eshd_node node, uint32_t hart_id) {
     return true;
 }
 
+static size_t mmu_level_count_device_tree(eshd_dtb *dtb, eshd_node node) {
+    eshd_prop prop;
+    if(!eshd_find_prop(dtb, node, "mmu-type", &prop)) return 0;
+
+    eshd_bytes mmu = eshd_prop_value(dtb, prop);
+    if(eshd_bytes_eq_str(mmu, "riscv,sv57")) return 5;
+    if(eshd_bytes_eq_str(mmu, "riscv,sv48")) return 4;
+    if(eshd_bytes_eq_str(mmu, "riscv,sv39")) return 3;
+    return 0;
+}
+
+static size_t mmu_level_count_acpi(rhct_t *rhct, uint32_t acpi_processor_uid) {
+    size_t base = (size_t) rhct->nodes_offset;
+    for(size_t i = 0; i < rhct->node_count; i++) {
+        rhct_node_t *node = (rhct_node_t *) ((uintptr_t) rhct + base);
+        base += node->length;
+        if(node->type != ACPI_RHCT_ENTRY_TYPE_HART_INFO) continue;
+
+        rhct_node_hart_info_t *hart_info = (rhct_node_hart_info_t *) node;
+        if(hart_info->acpi_processor_uid != acpi_processor_uid) continue;
+
+        for(size_t j = 0; j < hart_info->offset_count; j++) {
+            rhct_node_t *ref = (rhct_node_t *) ((uintptr_t) rhct + hart_info->offsets[j]);
+            if(ref->type != ACPI_RHCT_ENTRY_TYPE_MMU) continue;
+
+            switch(((rhct_node_mmu_t *) ref)->mmu_type) {
+                case ACPI_RHCT_MMU_TYPE_SV57: return 5;
+                case ACPI_RHCT_MMU_TYPE_SV48: return 4;
+                case ACPI_RHCT_MMU_TYPE_SV39: return 3;
+            }
+            return 0;
+        }
+        return 0;
+    }
+    return 0;
+}
+
+static void limit_max_level_count(uint64_t hartid, size_t level_count) {
+    if(level_count == 0) {
+        log(LOG_LEVEL_WARN, "Could not determine mmu-type of hart %" LOGFMT_U64 ", not accounting for it", hartid);
+        return;
+    }
+
+    log(LOG_LEVEL_DEBUG, "Hart %" LOGFMT_U64 " supports up to sv%d", hartid, (int) (12 + 9 * level_count));
+    if(level_count < g_riscv64_cpu_max_level_count) g_riscv64_cpu_max_level_count = level_count;
+}
+
 static smp_cpu_t *discover_cpus_device_tree(eshd_dtb *dtb) {
     smp_cpu_t *cpus = nullptr;
 
@@ -120,6 +173,8 @@ static smp_cpu_t *discover_cpus_device_tree(eshd_dtb *dtb) {
             log(LOG_LEVEL_WARN, "BSP CPU appears not bootable, but continuing...");
         }
 
+        limit_max_level_count(hart_id, mmu_level_count_device_tree(dtb, current));
+
         smp_cpu_t *cpu = heap_alloc(sizeof(smp_cpu_t));
         cpu->next = cpus;
         cpus = cpu;
@@ -140,6 +195,9 @@ static smp_cpu_t *discover_cpus_acpi(acpi_rsdp_t *rsdp) {
         return nullptr;
     }
 
+    rhct_t *rhct = (rhct_t *) acpi_find_table(rsdp, "RHCT");
+    if(rhct == nullptr) log(LOG_LEVEL_WARN, "Failed to find RHCT table, cannot account for CPU mmu-types");
+
     smp_cpu_t *cpus = nullptr;
     for(size_t count = sizeof(madt_t); count < madt->sdt_header.length; count += ((madt_record_t *) ((uintptr_t) madt + count))->length) {
         madt_record_t *record = (madt_record_t *) ((uintptr_t) madt + count);
@@ -152,6 +210,8 @@ static smp_cpu_t *discover_cpus_acpi(acpi_rsdp_t *rsdp) {
 
         madt_record_rintc_t *rintc_record = (madt_record_rintc_t *) record;
         if((rintc_record->flags & MADT_RINTC_FLAG_ENABLED) == 0) continue;
+
+        if(rhct != nullptr) limit_max_level_count(rintc_record->hartid, mmu_level_count_acpi(rhct, rintc_record->acpi_processor_uid));
 
         smp_cpu_t *cpu = heap_alloc(sizeof(smp_cpu_t));
         cpu->init_failed = false;
@@ -202,7 +262,13 @@ void arch_smp_initialize_aps(smp_cpu_t *cpu_list, ptm_address_space_t *address_s
         if(!cpu->init_failed) {
             for(int i = 0; i < 100000; i++) {
                 riscv_cpu_counter_block(CYCLES_100K);
-                if(__atomic_load_n(&ap_info->init, __ATOMIC_ACQUIRE) == 67) goto end;
+                uint64_t init = __atomic_load_n(&ap_info->init, __ATOMIC_ACQUIRE);
+                if(init == AP_INIT_OK) goto end;
+                if(init == AP_INIT_SATP_UNSUPPORTED) {
+                    log(LOG_LEVEL_WARN, "AP does not support sv%d paging, it has been halted", PTM_VA_BITS(address_space));
+                    cpu->init_failed = true;
+                    goto end;
+                }
             }
             log(LOG_LEVEL_WARN, "AP timed out");
             cpu->init_failed = true;

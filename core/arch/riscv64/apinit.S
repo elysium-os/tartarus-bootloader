@@ -1,3 +1,6 @@
+.equ AP_INIT_OK, 67
+.equ AP_INIT_SATP_UNSUPPORTED, 68
+
 .global g_apinit_start
 
 g_apinit_start:
@@ -10,9 +13,11 @@ g_apinit_start:
 
     ld t0, 16(a1)
     csrw satp, t0
+    csrr t2, satp
+    bne t0, t2, .satp_unsupported
     sfence.vma zero, zero
 
-    li t1, 67
+    li t1, AP_INIT_OK
     amoswap.d.rl zero, t1, (a1)
 
 .loop:
@@ -65,3 +70,11 @@ g_apinit_start:
     mv x31, x0
 
     jr t0
+
+.satp_unsupported:
+    li t1, AP_INIT_SATP_UNSUPPORTED
+    amoswap.d.rl zero, t1, (a1)
+
+.hang:
+    wfi
+    j .hang

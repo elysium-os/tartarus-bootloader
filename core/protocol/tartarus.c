@@ -70,6 +70,8 @@ static uint64_t g_hhdm_offset;
         log(LOG_LEVEL_INFO, "Device tree found at %" LOGFMT_XPTR, dtb);
     }
 
+    smp_cpu_t *cpus = arch_smp_discover_cpus();
+
     ptm_address_space_t *address_space = arch_ptm_create_address_space();
 
     g_hhdm_offset = PTM_VA_BITS(address_space) < 48 ? HHDM_OFFSET_39BIT : HHDM_OFFSET;
@@ -180,7 +182,6 @@ static uint64_t g_hhdm_offset;
 #endif
 
     // Initialize SMP
-    smp_cpu_t *cpus = arch_smp_discover_cpus();
     if(config->enable_smp) {
         if(cpus == nullptr) {
             log(LOG_LEVEL_WARN, "Failed to detect smp cpu information, will not start APs!");

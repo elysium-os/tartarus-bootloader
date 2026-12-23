@@ -2,15 +2,13 @@
 
 #include "common/log.h"
 #include "common/panic.h"
-#include "dev/acpi/tables/rhct.h"
-#include "dev/firmware.h"
 #include "lib/mem.h"
 #include "memory/heap.h"
 #include "memory/pmm.h"
 
+#include "arch/riscv64/cpu.h"
 #include "arch/riscv64/csr.h"
 
-#include <esh_dtb.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -30,130 +28,64 @@
 
 #define PAGE_SIZE_AT_LEVEL(level) ((uint64_t) PTM_PAGE_SIZE_4K << (9 * ((int) (level) - 1)))
 
-static size_t detect_max_level_count_device_tree(eshd_dtb *dtb) {
-    eshd_node root = eshd_root(dtb);
+#define SV_BITS(level_count) ((int) (12 + 9 * (level_count)))
 
-    eshd_node cpus_node;
-    if(!eshd_find_child(dtb, root, "cpus", &cpus_node)) {
-        log(LOG_LEVEL_WARN, "fdt: /cpus node not found");
-        return 0;
+static uint64_t satp_mode_for_level_count(size_t level_count) {
+    switch(level_count) {
+        case 3:  return ARCH_CSR_SATP_MODE_SV39;
+        case 4:  return ARCH_CSR_SATP_MODE_SV48;
+        case 5:  return ARCH_CSR_SATP_MODE_SV57;
+        default: panic("ptm: no satp mode for %d-level paging", (int) level_count);
     }
-
-    eshd_node node;
-    for(bool found = eshd_first_child(dtb, cpus_node, &node); found; found = eshd_next_sibling(dtb, node, &node)) {
-        eshd_prop device_type_prop;
-        if(!eshd_find_prop(dtb, node, "device_type", &device_type_prop)) continue;
-
-        eshd_bytes device_type = eshd_prop_value(dtb, device_type_prop);
-        if(!eshd_bytes_eq_str(device_type, "cpu")) continue;
-
-        eshd_prop status_prop;
-        if(!eshd_find_prop(dtb, node, "status", &status_prop)) continue;
-
-        eshd_bytes status = eshd_prop_value(dtb, status_prop);
-        if(!eshd_bytes_eq_str(status, "okay") && !eshd_bytes_eq_str(status, "ok")) continue;
-
-        eshd_prop mmu_prop;
-        if(!eshd_find_prop(dtb, node, "mmu-type", &mmu_prop)) continue;
-
-        eshd_bytes mmu = eshd_prop_value(dtb, mmu_prop);
-
-        if(eshd_bytes_eq_str(mmu, "riscv,sv57")) {
-            log(LOG_LEVEL_DEBUG, "ptm: mmu-type = \"%.*s\"", (int) mmu.length, (const char *) mmu.ptr);
-            return 5;
-        }
-
-        if(eshd_bytes_eq_str(mmu, "riscv,sv48")) {
-            log(LOG_LEVEL_DEBUG, "ptm: mmu-type = \"%.*s\"", (int) mmu.length, (const char *) mmu.ptr);
-            return 4;
-        }
-
-        if(eshd_bytes_eq_str(mmu, "riscv,sv39")) {
-            log(LOG_LEVEL_DEBUG, "ptm: mmu-type = \"%.*s\"", (int) mmu.length, (const char *) mmu.ptr);
-            return 3;
-        }
-
-        log(LOG_LEVEL_DEBUG, "fdt: unknown mmu-type \"%.*s\"", (int) mmu.length, (const char *) mmu.ptr);
-        panic("unsupported mmu type");
-    }
-
-    log(LOG_LEVEL_WARN, "could not determine mmu level count from device tree");
-    return 0;
 }
 
-static size_t detect_max_level_count_acpi() {
-    rhct_t *rhct = (rhct_t *) acpi_find_table(firmware_get_rdsp(), "RHCT");
-    if(rhct == nullptr) {
-        log(LOG_LEVEL_WARN, "Failed to find RHCT table");
-        return 0;
-    }
+static bool probe_level_count(uint64_t *table, size_t level_count) {
+    uint64_t leaf_size = PAGE_SIZE_AT_LEVEL(level_count);
+    for(size_t i = 0; i < 256; i++) table[i] = (PA_TO_PPN(i * leaf_size) << PTE_PPN_SHIFT) | PTE_V | PTE_R | PTE_W | PTE_X | PTE_A | PTE_D;
 
-    rhct_node_mmu_type_t mmu_type = 0xff;
+    uint64_t probe = ARCH_CSR_SATP_MAKE(satp_mode_for_level_count(level_count), (uintptr_t) table);
+    uint64_t sstatus, original, readback;
+    asm volatile(
+        "csrrc %[sstatus], sstatus, %[sie]\n\tsfence.vma zero, zero\n\tcsrrw %[original], satp, %[probe]\n\tcsrr %[readback], satp\n\tcsrw satp, %[original]\n\tsfence.vma zero, zero\n\tcsrw sstatus, %[sstatus]"
+        : [sstatus] "=&r"(sstatus), [original] "=&r"(original), [readback] "=&r"(readback)
+        : [sie] "r"(ARCH_CSR_SSTATUS_SIE), [probe] "r"(probe)
+        : "memory"
+    );
 
-    size_t base = (size_t) rhct->nodes_offset;
-    for(size_t i = 0; i < rhct->node_count; i++) {
-        rhct_node_t *node = (rhct_node_t *) ((uintptr_t) rhct + base);
-        base += node->length;
-        if(node->type == ACPI_RHCT_ENTRY_TYPE_MMU) {
-            rhct_node_mmu_t *mmu = (rhct_node_mmu_t *) node;
-            mmu_type = mmu->mmu_type;
-            break;
-        }
-    }
-
-    if(mmu_type == ACPI_RHCT_MMU_TYPE_SV57) {
-        log(LOG_LEVEL_INFO, "acpi: mmu-type = \"riscv,sv57\"");
-        return 5;
-    }
-    if(mmu_type == ACPI_RHCT_MMU_TYPE_SV48) {
-        log(LOG_LEVEL_INFO, "acpi: mmu-type = \"riscv,sv48\"");
-        return 4;
-    }
-    if(mmu_type == ACPI_RHCT_MMU_TYPE_SV39) {
-        log(LOG_LEVEL_INFO, "acpi: mmu-type = \"riscv,sv39\"");
-        return 3;
-    }
-    if(mmu_type == 0xff) {
-        log(LOG_LEVEL_WARN, "acpi: mmu-type not found");
-        return 0;
-    }
-    log(LOG_LEVEL_WARN, "acpi: unknown mmu-type %#x", mmu_type);
-    return 0;
+    return readback == probe;
 }
 
 static size_t detect_max_level_count() {
-    size_t level_count = 0;
+    uint64_t *table = pmm_alloc(PMM_AREA_STANDARD, 1);
+    memset(table, 0, PMM_GRANULARITY);
 
-    eshd_dtb *dtb = firmware_get_dtb();
-    if(dtb != nullptr) {
-        level_count = detect_max_level_count_device_tree(dtb);
-        if(level_count != 0) { return level_count; }
-    }
+    size_t level_count = 5;
+    while(level_count >= 3 && !probe_level_count(table, level_count)) level_count--;
 
-    if(firmware_get_rdsp() != nullptr) {
-        level_count = detect_max_level_count_acpi();
-        if(level_count != 0) { return level_count; }
-    }
+    pmm_free(table, 1);
 
-    panic("could not determine mmu type count");
+    if(level_count < 3) panic("ptm: hart supports none of sv39/sv48/sv57");
+    log(LOG_LEVEL_DEBUG, "ptm: satp probe selected sv%d", SV_BITS(level_count));
+    return level_count;
+}
+
+static size_t detect_level_count() {
+    size_t level_count = detect_max_level_count();
+    if(g_riscv64_cpu_max_level_count < level_count) level_count = g_riscv64_cpu_max_level_count;
+
+    log(LOG_LEVEL_INFO, "ptm: using sv%d", SV_BITS(level_count));
+    return level_count;
 }
 
 ptm_address_space_t *arch_ptm_create_address_space() {
     ptm_address_space_t *as = heap_alloc(sizeof(ptm_address_space_t));
-    as->level_count = detect_max_level_count();
+    as->level_count = detect_level_count();
 
     void *top_pagemap = pmm_alloc(PMM_AREA_STANDARD, 1);
     memset(top_pagemap, 0, PMM_GRANULARITY);
     as->top_page_table = top_pagemap;
 
-    uint64_t mode = 0;
-    switch(as->level_count) {
-        case 3: mode = ARCH_CSR_SATP_MODE_SV39; break;
-        case 4: mode = ARCH_CSR_SATP_MODE_SV48; break;
-        case 5: mode = ARCH_CSR_SATP_MODE_SV57; break;
-    }
-
-    as->satp_value = ARCH_CSR_SATP_MAKE(mode, (uintptr_t) as->top_page_table);
+    as->satp_value = ARCH_CSR_SATP_MAKE(satp_mode_for_level_count(as->level_count), (uintptr_t) as->top_page_table);
 
     return as;
 }

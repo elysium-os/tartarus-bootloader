@@ -70,4 +70,5 @@ typedef struct [[gnu::packed]] {
     uint8_t rsv0;
     uint32_t flags;
     uint64_t hartid;
+    uint32_t acpi_processor_uid;
 } madt_record_rintc_t;

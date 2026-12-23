@@ -1,4 +1,5 @@
 #pragma once
+
 #include <stdint.h>
 
 #define ARCH_CSR_READ(csr)                                     \
@@ -14,6 +15,8 @@
         asm volatile("csrw " #csr ", %0" ::"rK"(_v) : "memory"); \
     } while(0)
 
+
+#define ARCH_CSR_SSTATUS_SIE ((uint64_t) (1ULL << 1))
 
 #define ARCH_CSR_SATP_MODE_SV39 ((uint64_t) (8ULL << 60))
 #define ARCH_CSR_SATP_MODE_SV48 ((uint64_t) (9ULL << 60))

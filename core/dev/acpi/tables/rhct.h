@@ -11,7 +11,8 @@ typedef struct [[gnu::packed]] {
 } rhct_t;
 
 typedef enum {
-    ACPI_RHCT_ENTRY_TYPE_MMU = 2
+    ACPI_RHCT_ENTRY_TYPE_MMU = 2,
+    ACPI_RHCT_ENTRY_TYPE_HART_INFO = 0xFFFF
 } rhct_node_type_t;
 
 typedef struct [[gnu::packed]] {
@@ -31,3 +32,11 @@ typedef struct [[gnu::packed]] {
     uint8_t rsv0;
     rhct_node_mmu_type_t mmu_type;
 } rhct_node_mmu_t;
+
+typedef struct [[gnu::packed]] {
+    rhct_node_t node;
+    uint16_t revision;
+    uint16_t offset_count;
+    uint32_t acpi_processor_uid;
+    uint32_t offsets[]; // relative to the start of the RHCT
+} rhct_node_hart_info_t;

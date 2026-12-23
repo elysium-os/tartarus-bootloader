@@ -3,6 +3,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+extern size_t g_riscv64_cpu_max_level_count;
+
 #define RISCV_CPU_READ_CYCLE()                    \
     ({                                            \
         uintptr_t value;                          \
