@@ -194,8 +194,14 @@ static void map_page(ptm_address_space_t *address_space, uint64_t paddr, uint64_
     table[idx] = (PA_TO_PPN(paddr) << PTE_PPN_SHIFT) | leaf_flags;
 }
 
+static bool is_canonical(ptm_address_space_t *address_space, uint64_t vaddr) {
+    uint64_t upper = (uint64_t) ((int64_t) vaddr >> (PTM_VA_BITS(address_space) - 1));
+    return upper == 0 || upper == UINT64_MAX;
+}
+
 void arch_ptm_map(ptm_address_space_t *address_space, uint64_t paddr, uint64_t vaddr, uint64_t length, uint8_t flags) {
     if(paddr % PTM_PAGE_GRANULARITY != 0 || vaddr % PTM_PAGE_GRANULARITY != 0 || length % PTM_PAGE_GRANULARITY != 0) panic("unaligned mapping (%#llx -> %#llx / %#llx)", paddr, vaddr, length);
+    if(length > 0 && (!is_canonical(address_space, vaddr) || !is_canonical(address_space, vaddr + length - 1))) panic("non-canonical mapping (%#llx -> %#llx / %#llx)", paddr, vaddr, length);
     if((flags & PTM_FLAG_READ) == 0) log(LOG_LEVEL_WARN, "mapping with no read permission");
 
     uint64_t offset = 0;
