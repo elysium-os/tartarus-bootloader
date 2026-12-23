@@ -85,7 +85,7 @@ typedef struct [[gnu::packed]] {
     uint64_t lapic_id;
 #elif defined(__riscv) && __riscv_xlen == 64
     uint64_t hart_id;
-#elif defined(__arch64__) || defined(_M_ARM64)
+#elif defined(__aarch64__) || defined(_M_ARM64)
     uint64_t mpidr;
 #endif
 
