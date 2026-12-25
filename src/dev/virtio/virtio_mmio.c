@@ -1,26 +1,19 @@
 #include "virtio_mmio.h"
 
+#include "arch/mmio.h"
 #include "common/log.h"
 #include "lib/mem.h"
 #include "memory/heap.h"
 #include "memory/pmm.h"
 
-#if defined(__ARCH_X86_64)
-#include "arch/x86_64/io.h"
-#elif defined(__ARCH_AARCH64)
-#include "arch/aarch64/io.h"
-#elif defined(__ARCH_RISCV64)
-#include "arch/riscv64/io.h"
-#endif
-
 virtio_mmio_slot_t *g_virtio_mmio_devices;
 
 uint32_t virtio_mmio_read(virtio_mmio_slot_t *slot, size_t offset) {
-    return arch_io_mem_read_u32(slot->addr + offset);
+    return arch_mmio_read_u32(slot->addr + offset);
 }
 
 void virtio_mmio_write(virtio_mmio_slot_t *slot, size_t offset, uint32_t value) {
-    arch_io_mem_write_u32(slot->addr + offset, value);
+    arch_mmio_write_u32(slot->addr + offset, value);
 }
 
 uint32_t virtio_mmio_read_device_features(virtio_mmio_slot_t *slot, uint32_t selector) {

@@ -1,6 +1,6 @@
 #include "pit.h"
 
-#include "arch/x86_64/io.h"
+#include "arch/x86_64/portio.h"
 
 #define PIT_FREQUENCY 1193182
 #define PIT_PORT_CHANNEL2 0x42
@@ -14,19 +14,19 @@
 #define SYSTEM_CONTROL_OUT2 (1 << 5)
 
 void x86_64_pit_stall(uint32_t microseconds) {
-    uint8_t control = arch_io_port_read_u8(PORT_SYSTEM_CONTROL);
-    arch_io_port_write_u8(PORT_SYSTEM_CONTROL, (control & ~SYSTEM_CONTROL_SPEAKER) | SYSTEM_CONTROL_GATE2);
+    uint8_t control = x86_64_portio_read_u8(PORT_SYSTEM_CONTROL);
+    x86_64_portio_write_u8(PORT_SYSTEM_CONTROL, (control & ~SYSTEM_CONTROL_SPEAKER) | SYSTEM_CONTROL_GATE2);
 
     while(microseconds > 0) {
         uint32_t chunk = microseconds < PIT_MAX_CHUNK_US ? microseconds : PIT_MAX_CHUNK_US;
         microseconds -= chunk;
 
         uint32_t count = (uint32_t) (((uint64_t) chunk * PIT_FREQUENCY + 999999) / 1000000);
-        arch_io_port_write_u8(PIT_PORT_COMMAND, PIT_COMMAND_CHANNEL2_ONESHOT);
-        arch_io_port_write_u8(PIT_PORT_CHANNEL2, (uint8_t) count);
-        arch_io_port_write_u8(PIT_PORT_CHANNEL2, (uint8_t) (count >> 8));
-        while(!(arch_io_port_read_u8(PORT_SYSTEM_CONTROL) & SYSTEM_CONTROL_OUT2));
+        x86_64_portio_write_u8(PIT_PORT_COMMAND, PIT_COMMAND_CHANNEL2_ONESHOT);
+        x86_64_portio_write_u8(PIT_PORT_CHANNEL2, (uint8_t) count);
+        x86_64_portio_write_u8(PIT_PORT_CHANNEL2, (uint8_t) (count >> 8));
+        while(!(x86_64_portio_read_u8(PORT_SYSTEM_CONTROL) & SYSTEM_CONTROL_OUT2));
     }
 
-    arch_io_port_write_u8(PORT_SYSTEM_CONTROL, control);
+    x86_64_portio_write_u8(PORT_SYSTEM_CONTROL, control);
 }
