@@ -2,7 +2,6 @@ build/
 fab-deps/
 
 .cache
-.clangd
 .luarc.json
 
 .zed
