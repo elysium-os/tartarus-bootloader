@@ -30,4 +30,6 @@ typedef struct [[gnu::packed]] {
     uint32_t creator_revision;
 } acpi_sdt_header_t;
 
+extern acpi_rsdp_t *g_rsdp;
+
 acpi_sdt_header_t *acpi_find_table(acpi_rsdp_t *rsdp, const char *signature);

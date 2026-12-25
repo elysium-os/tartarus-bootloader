@@ -1,4 +1,5 @@
 #include "arch/acpi.h"
+#include "arch/cpu.h"
 #include "arch/fb.h"
 #include "arch/ptm.h"
 #include "arch/smp.h"
@@ -7,7 +8,6 @@
 #include "common/log.h"
 #include "common/panic.h"
 #include "dev/dtb.h"
-#include "dev/firmware.h"
 #include "fs/vfs.h"
 #include "lib/math.h"
 #include "lib/mem.h"
@@ -61,7 +61,7 @@ static uint64_t g_hhdm_offset;
 
     // Find device tree
     uintptr_t dtb = 0;
-    eshd_dtb *eshd_dtb = firmware_get_dtb();
+    eshd_dtb *eshd_dtb = g_dtb;
     if(eshd_dtb == nullptr) {
         log(LOG_LEVEL_WARN, "could not locate device tree");
     } else {
@@ -279,11 +279,11 @@ static uint64_t g_hhdm_offset;
         bsp_cpu->state = TARTARUS_CPU_STATE_OK;
 
 #if defined(__ARCH_X86_64)
-        bsp_cpu->lapic_id = g_firmware.boot_cpu_id;
+        bsp_cpu->lapic_id = g_bsp_lapic_id;
 #elif defined(__ARCH_RISCV64)
-        bsp_cpu->hart_id = g_firmware.boot_cpu_id;
+        bsp_cpu->hart_id = g_bsp_hart_id;
 #elif defined(__ARCH_AARCH64)
-        bsp_cpu->mpidr = g_firmware.boot_cpu_id;
+        bsp_cpu->mpidr = g_bsp_mpidr;
 #endif
 
         bsp_cpu->park_address = (__TARTARUS_PTR(tartarus_vaddr_t *)) 0;

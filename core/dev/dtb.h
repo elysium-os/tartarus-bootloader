@@ -4,8 +4,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/// Validate a device tree blob. Returns nullptr if the blob is rejected.
-eshd_dtb *dtb_init(void *dtb_pointer);
+extern eshd_dtb *g_dtb;
+
+/// Validate and initialize dtb.
+/// @details On success, writes `g_dtb`.
+/// @returns false on validation failure
+bool dtb_init(void *dtb_pointer);
 
 /// Call `fn` for every (base, length) pair in the "reg" property of `node`, decoded using the cell counts of `parent`.
 void dtb_for_each_reg(eshd_dtb *dtb, eshd_node parent, eshd_node node, void (*fn)(uintptr_t base, size_t length));

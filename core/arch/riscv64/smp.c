@@ -1,10 +1,11 @@
 #include "arch/smp.h"
 
+#include "arch/cpu.h"
 #include "common/log.h"
 #include "dev/acpi.h"
 #include "dev/acpi/tables/madt.h"
 #include "dev/acpi/tables/rhct.h"
-#include "dev/firmware.h"
+#include "dev/dtb.h"
 #include "esh_dtb.h"
 #include "memory/heap.h"
 #include "memory/pmm.h"
@@ -163,7 +164,7 @@ static smp_cpu_t *discover_cpus_device_tree(eshd_dtb *dtb) {
             continue;
         }
 
-        bool is_bsp = hart_id == g_firmware.boot_cpu_id;
+        bool is_bsp = hart_id == g_bsp_hart_id;
         if(!is_cpu_bootable(dtb, current, hart_id)) {
             if(!is_bsp) {
                 log(LOG_LEVEL_WARN, "Rejecting CPU (hart %u)", hart_id);
@@ -217,7 +218,7 @@ static smp_cpu_t *discover_cpus_acpi(acpi_rsdp_t *rsdp) {
         cpu->init_failed = false;
         cpu->park_address = nullptr;
         cpu->hartid = rintc_record->hartid;
-        cpu->is_bsp = rintc_record->hartid == g_firmware.boot_cpu_id;
+        cpu->is_bsp = rintc_record->hartid == g_bsp_hart_id;
         cpu->next = cpus;
         cpus = cpu;
     }
@@ -225,12 +226,8 @@ static smp_cpu_t *discover_cpus_acpi(acpi_rsdp_t *rsdp) {
 }
 
 smp_cpu_t *arch_smp_discover_cpus() {
-    eshd_dtb *dtb = firmware_get_dtb();
-    if(dtb != nullptr) return discover_cpus_device_tree(dtb);
-
-    acpi_rsdp_t *rsdp = firmware_get_rdsp();
-    if(rsdp != nullptr) return discover_cpus_acpi(rsdp);
-
+    if(g_dtb != nullptr) return discover_cpus_device_tree(g_dtb);
+    if(g_rsdp != nullptr) return discover_cpus_acpi(g_rsdp);
     return nullptr;
 }
 

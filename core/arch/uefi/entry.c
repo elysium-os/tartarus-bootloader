@@ -2,14 +2,17 @@
 #include "common/log.h"
 #include "common/panic.h"
 #include "core.h"
-#include "dev/dtb.h"
-#include "dev/firmware.h"
 #include "efi/efierr.h"
 #include "lib/mem.h"
 #include "memory/pmm.h"
 
-#include "arch/riscv64/csr.h"
 #include "arch/uefi/uefi.h"
+
+#ifdef __ARCH_RISCV64
+#include "arch/riscv64/sbi.h"
+
+#include <efi/protocol/riscv/efiboot.h>
+#endif
 
 #if defined(__ARCH_X86_64) && defined(__BUILD_DEBUG)
 static void qemu_debug_log(char ch) {
@@ -20,23 +23,6 @@ static log_sink_t g_qemu_debug_sink = {.level = LOG_LEVEL_DEBUG, .char_out = qem
 #endif
 
 #define PAGES_RESERVED_FOR_UEFI 64
-
-#if defined(__ARCH_RISCV64)
-#include "arch/riscv64/sbi.h"
-
-#include <efi/protocol/riscv/efiboot.h>
-static EFI_GUID riscv_boot_guid = RISCV_EFI_BOOT_PROTOCOL_GUID;
-
-static uint32_t get_boot_hartid(EFI_SYSTEM_TABLE *st) {
-    RISCV_EFI_BOOT_PROTOCOL *p = nullptr;
-    EFI_STATUS s = st->BootServices->LocateProtocol(&riscv_boot_guid, nullptr, (void **) &p);
-    if(s != EFI_SUCCESS) panic("Failed to locate RISCV_EFI_BOOT_PROTOCOL");
-    UINTN hartid;
-    if(p->GetBootHartId(p, &hartid) != EFI_SUCCESS) panic("Failed to get boot hart id");
-    return hartid;
-}
-#endif
-
 
 [[noreturn]] EFI_STATUS efi_main(EFI_HANDLE image_handle, EFI_SYSTEM_TABLE *system_table) {
     g_uefi_system_table = system_table;
@@ -54,7 +40,15 @@ static uint32_t get_boot_hartid(EFI_SYSTEM_TABLE *st) {
 #endif
 
 #if defined(__ARCH_RISCV64)
-    g_firmware.boot_cpu_id = get_boot_hartid(system_table);
+    EFI_GUID riscv_boot_guid = RISCV_EFI_BOOT_PROTOCOL_GUID;
+
+    RISCV_EFI_BOOT_PROTOCOL *p = nullptr;
+    EFI_STATUS s = system_table->BootServices->LocateProtocol(&riscv_boot_guid, nullptr, (void **) &p);
+    if(s != EFI_SUCCESS) panic("Failed to locate RISCV_EFI_BOOT_PROTOCOL");
+    UINTN hartid;
+    if(p->GetBootHartId(p, &hartid) != EFI_SUCCESS) panic("Failed to get boot hart id");
+
+    g_bsp_hart_id = hartid;
 #endif
 
     arch_cpu_init();

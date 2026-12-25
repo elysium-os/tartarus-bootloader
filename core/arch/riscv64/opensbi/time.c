@@ -2,33 +2,31 @@
 
 #include "common/log.h"
 #include "common/panic.h"
-#include "dev/firmware.h"
+#include "dev/dtb.h"
 
 #include <esh_dtb.h>
-#include <stddef.h>
 #include <stdint.h>
 
 static uint64_t get_timebase_freq() {
-    eshd_dtb *dtb = firmware_get_dtb();
-    if(dtb == nullptr) {
+    if(g_dtb == nullptr) {
         log(LOG_LEVEL_WARN, "dtb missing");
         return 0;
     }
 
     eshd_node cpus;
-    if(!eshd_find_child(dtb, eshd_root(dtb), "cpus", &cpus)) {
+    if(!eshd_find_child(g_dtb, eshd_root(g_dtb), "cpus", &cpus)) {
         log(LOG_LEVEL_WARN, "/cpus dtb node not found");
         return 0;
     }
 
     eshd_prop prop;
-    if(!eshd_find_prop(dtb, cpus, "timebase-frequency", &prop)) {
+    if(!eshd_find_prop(g_dtb, cpus, "timebase-frequency", &prop)) {
         log(LOG_LEVEL_WARN, "timebase-frequency property not found in /cpus dtb node");
         return 0;
     }
 
     uint32_t value;
-    if(!eshd_bytes_extract_u32(eshd_prop_value(dtb, prop), 0, &value)) {
+    if(!eshd_bytes_extract_u32(eshd_prop_value(g_dtb, prop), 0, &value)) {
         log(LOG_LEVEL_WARN, "timebase-frequency property is empty");
         return 0;
     }

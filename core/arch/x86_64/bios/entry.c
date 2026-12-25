@@ -1,4 +1,5 @@
 #include "arch/cpu.h"
+#include "common/assert.h"
 #include "common/log.h"
 #include "core.h"
 #include "memory/pmm.h"
@@ -78,5 +79,5 @@ static log_sink_t g_qemu_debug_sink = {.level = LOG_LEVEL_DEBUG, .char_out = qem
     pmm_map_set((uintptr_t) ld_tartarus_start, (uintptr_t) ld_tartarus_end - (uintptr_t) ld_tartarus_start, PMM_MAP_TYPE_ALLOCATED, true);
 
     core();
-    __builtin_unreachable();
+    ASSERT_UNREACHABLE();
 }

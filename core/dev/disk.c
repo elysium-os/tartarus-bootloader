@@ -9,7 +9,7 @@
 
 #define GPT_TYPE_PROTECTIVE 0xEE
 
-disk_t *g_disks;
+disk_t *g_disks = nullptr;
 
 bool disk_read_sector(disk_t *disk, uint64_t lba, uint64_t sector_count, void *dest) {
     return disk->ops->read_sector(disk, lba, sector_count, dest);

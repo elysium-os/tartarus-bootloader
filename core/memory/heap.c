@@ -17,7 +17,7 @@ typedef struct heap_entry {
     struct heap_entry *next, *last;
 } heap_entry_t;
 
-heap_entry_t *g_heap = nullptr;
+static heap_entry_t *g_heap = nullptr;
 
 static void delete(heap_entry_t *entry) {
     if(g_heap == entry) g_heap = entry->next;

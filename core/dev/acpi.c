@@ -8,11 +8,11 @@
 
 #include <stddef.h>
 
+acpi_rsdp_t *g_rsdp = nullptr;
+
 acpi_sdt_header_t *acpi_find_table(acpi_rsdp_t *rsdp, const char *signature) {
-    if(rsdp == nullptr) {
-        log(LOG_LEVEL_ERROR, "acpi: RSDP is NULL");
-        return nullptr;
-    }
+    if(rsdp == nullptr) return nullptr;
+
     int entry_count;
     bool extended = false;
     uintptr_t buffer;

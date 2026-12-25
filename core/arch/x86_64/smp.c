@@ -1,9 +1,10 @@
 #include "arch/smp.h"
 
+#include "arch/cpu.h"
 #include "common/log.h"
 #include "common/panic.h"
+#include "dev/acpi.h"
 #include "dev/acpi/tables/madt.h"
-#include "dev/firmware.h"
 #include "lib/mem.h"
 #include "memory/heap.h"
 #include "memory/pmm.h"
@@ -36,7 +37,7 @@ extern nullptr_t g_apinit_end[];
 void *g_smp_reserved_init_page;
 
 smp_cpu_t *arch_smp_discover_cpus() {
-    madt_t *madt = (madt_t *) acpi_find_table(firmware_get_rdsp(), "APIC");
+    madt_t *madt = (madt_t *) acpi_find_table(g_rsdp, "APIC");
     if(madt == nullptr) {
         log(LOG_LEVEL_WARN, "Failed to find APIC table");
         return nullptr;
@@ -74,7 +75,7 @@ smp_cpu_t *arch_smp_discover_cpus() {
         cpu->init_failed = false;
         cpu->park_address = nullptr;
         cpu->lapic_id = lapic_id;
-        cpu->is_bsp = lapic_id == g_firmware.boot_cpu_id;
+        cpu->is_bsp = lapic_id == g_bsp_lapic_id;
         cpu->next = cpus;
         cpus = cpu;
     }

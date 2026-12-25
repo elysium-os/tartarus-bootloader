@@ -1,16 +1,21 @@
-#include "arch/cpu.h"
+#include "arch/acpi.h"
 #include "arch/fb.h"
 #include "arch/smp.h"
 #include "common/log.h"
 #include "common/panic.h"
 #include "config/config.h"
-#include "dev/discovery.h"
+#include "dev/acpi.h"
 #include "dev/disk.h"
+#include "dev/dtb.h"
+#include "dev/virtio/virtio_blk.h"
 #include "fs/fat.h"
 #include "fs/vfs.h"
 #include "memory/heap.h"
 #include "memory/pmm.h"
 #include "protocol/protocol.h"
+
+#include "arch/uefi/disk.h"
+#include "arch/x86_64/bios/disk.h"
 
 #include <stddef.h>
 
@@ -26,16 +31,31 @@
 [[noreturn]] void core() {
     log(LOG_LEVEL_INFO, "Tartarus v%u.%u%s", VERSION_MAJOR, VERSION_MINOR, VERSION_TAG);
 
-    for(size_t i = 0; i < g_pmm_map_size; i++)
+    for(size_t i = 0; i < g_pmm_map_size; i++) {
         log(LOG_LEVEL_DEBUG, "pmm_map[%zu] = { base: %#" LOGFMT_X64 ", length: %#" LOGFMT_X64 ", type: %u }", i, g_pmm_map[i].base, g_pmm_map[i].length, g_pmm_map[i].type);
+    }
     log(LOG_LEVEL_INFO, "Loaded physical memory map (%zu entries)", g_pmm_map_size);
 
 #ifdef __ARCH_X86_64
     g_smp_reserved_init_page = pmm_alloc(PMM_AREA_LOWMEM, 1);
 #endif
 
+    // ACPI init
+    g_rsdp = arch_acpi_find_rsdp();
+
     // Discover disks
-    device_discover();
+#ifdef __PLATFORM_X86_64_BIOS
+    bios_disk_initialize();
+#endif
+#ifdef __UEFI
+    uefi_disk_initialize();
+#endif
+
+    dtb_init_devices();
+    virtio_blk_initialize();
+
+    if(g_disks == nullptr) panic("Failed to find usable block devices");
+
     int disk_count = 0;
     for(disk_t *disk = g_disks; disk != nullptr; disk = disk->next) disk_count++;
     log(LOG_LEVEL_INFO, "Initialized %i disks", disk_count);

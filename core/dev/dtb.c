@@ -2,24 +2,37 @@
 
 #include "arch/ptm.h"
 #include "common/log.h"
-#include "dev/firmware.h"
 #include "dev/virtio/virtio_mmio.h"
+#include "esh_dtb.h"
 #include "memory/pmm.h"
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
-static eshd_dtb g_dtb;
+typedef struct {
+    const char *compatible;
+    void (*register_device)(uintptr_t base, size_t len);
+} dtb_driver_t;
 
-eshd_dtb *dtb_init(void *dtb_pointer) {
-    eshd_result result = eshd_init(dtb_pointer, 0, &g_dtb);
+static const dtb_driver_t g_dtb_drivers[] = {
+    {"virtio,mmio", virtio_mmio_register},
+};
+
+static eshd_dtb g_eshd_dtb;
+
+eshd_dtb *g_dtb = nullptr;
+
+bool dtb_init(void *dtb_pointer) {
+    eshd_result result = eshd_init(dtb_pointer, 0, &g_eshd_dtb);
     if(result != ESHD_RESULT_OK) {
         log(LOG_LEVEL_WARN, "dtb: rejected device tree blob at %#" LOGFMT_XPTR " (result %u)", (uintptr_t) dtb_pointer, result);
-        return nullptr;
+        return false;
     }
 
-    return &g_dtb;
+    g_dtb = &g_eshd_dtb;
+
+    return true;
 }
 
 static uint64_t read_cells(eshd_bytes bytes, size_t index, uint32_t count) {
@@ -62,18 +75,8 @@ void dtb_for_each_reg(eshd_dtb *dtb, eshd_node parent, eshd_node node, void (*fn
     }
 }
 
-typedef struct {
-    const char *compatible;
-    void (*register_device)(uintptr_t base, size_t len);
-} dtb_driver_t;
-
-static const dtb_driver_t g_dtb_drivers[] = {
-    {"virtio,mmio", virtio_mmio_register},
-};
-
 void dtb_init_devices() {
-    eshd_dtb *dtb = firmware_get_dtb();
-    if(dtb == nullptr) {
+    if(g_dtb == nullptr) {
         log(LOG_LEVEL_WARN, "dtb: no device tree, skipping device discovery");
         return;
     }
@@ -81,15 +84,15 @@ void dtb_init_devices() {
     for(size_t i = 0; i < sizeof(g_dtb_drivers) / sizeof(g_dtb_drivers[0]); i++) {
         const dtb_driver_t *driver = &g_dtb_drivers[i];
 
-        eshd_node current = eshd_root(dtb);
-        while(eshd_find_next_compatible(dtb, current, driver->compatible, &current)) {
+        eshd_node current = eshd_root(g_dtb);
+        while(eshd_find_next_compatible(g_dtb, current, driver->compatible, &current)) {
             eshd_node parent;
-            if(!eshd_parent(dtb, current, &parent)) {
+            if(!eshd_parent(g_dtb, current, &parent)) {
                 log(LOG_LEVEL_WARN, "Failed to find parent of compatible dtb node");
                 continue;
             }
 
-            dtb_for_each_reg(dtb, parent, current, driver->register_device);
+            dtb_for_each_reg(g_dtb, parent, current, driver->register_device);
         }
     }
 }
@@ -128,8 +131,7 @@ static void map_table(uintptr_t addr, size_t length) {
 }
 
 void dtb_map_device_tree() {
-    eshd_dtb *dtb = firmware_get_dtb();
-    if(dtb == nullptr) return;
+    if(g_dtb == nullptr) return;
 
-    map_table(dtb->base, dtb->length);
+    map_table(g_dtb->base, g_dtb->length);
 }

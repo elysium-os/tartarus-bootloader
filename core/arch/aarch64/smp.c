@@ -1,11 +1,11 @@
 #include "arch/smp.h"
 
+#include "arch/cpu.h"
 #include "common/log.h"
 #include "common/panic.h"
 #include "dev/acpi.h"
 #include "dev/acpi/tables/fadt.h"
 #include "dev/acpi/tables/madt.h"
-#include "dev/firmware.h"
 #include "lib/mem.h"
 #include "memory/heap.h"
 #include "memory/pmm.h"
@@ -38,7 +38,7 @@ extern int64_t apinit_smc(uint64_t mpidr, uint64_t entry, uint64_t context);
 extern int64_t apinit_hvc(uint64_t mpidr, uint64_t entry, uint64_t context);
 
 smp_cpu_t *arch_smp_discover_cpus() {
-    madt_t *madt = (madt_t *) acpi_find_table(firmware_get_rdsp(), "APIC");
+    madt_t *madt = (madt_t *) acpi_find_table(g_rsdp, "APIC");
     if(madt == nullptr) {
         log(LOG_LEVEL_WARN, "Failed to find APIC table");
         return nullptr;
@@ -61,7 +61,7 @@ smp_cpu_t *arch_smp_discover_cpus() {
         cpu->init_failed = false;
         cpu->park_address = nullptr;
         cpu->mpidr = gicc_record->mpidr;
-        cpu->is_bsp = gicc_record->mpidr == g_firmware.boot_cpu_id;
+        cpu->is_bsp = gicc_record->mpidr == g_bsp_mpidr;
         cpu->next = cpus;
         cpus = cpu;
     }
@@ -69,8 +69,8 @@ smp_cpu_t *arch_smp_discover_cpus() {
 }
 
 void arch_smp_initialize_aps(smp_cpu_t *cpu_list, ptm_address_space_t *address_space, uint64_t stack_pgcnt, uint64_t hhdm_offset) {
-    fadt_t *fadt = (fadt_t *) acpi_find_table(firmware_get_rdsp(), "FACP");
-    if(fadt == nullptr) panic("ACPI FADT table not present");
+    fadt_t *fadt = (fadt_t *) acpi_find_table(g_rsdp, "FACP");
+    if(fadt == nullptr) panic("Failed to find FADT table not present");
 
     if(fadt->sdt_header.length < sizeof(fadt_t) || (fadt->arm_boot_arch & PSCI_COMPLIANT) == 0) panic("No supported method to bring up APs");
 

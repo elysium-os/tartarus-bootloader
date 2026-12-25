@@ -4,7 +4,6 @@
 #include "common/panic.h"
 #include "core.h"
 #include "dev/dtb.h"
-#include "dev/firmware.h"
 #include "lib/math.h"
 #include "memory/pmm.h"
 
@@ -39,34 +38,31 @@ void tree_reserve_region(uintptr_t base, size_t len) {
     log(LOG_LEVEL_DEBUG, "hart = %lu, dtb = 0x%lx", hart_id, dtb_pointer);
 
     if(dtb_pointer == 0) panic("Received null dtb pointer from opensbi");
+    if(!dtb_init((void *) dtb_pointer)) panic("Failed to validate device tree");
 
-    eshd_dtb *dtb = dtb_init((void *) dtb_pointer);
-    if(dtb == nullptr) panic("Failed to init device tree");
+    g_bsp_hart_id = hart_id;
 
-    g_firmware.boot_cpu_id = hart_id;
-    g_firmware.dtb = dtb;
-
-    eshd_node root = eshd_root(dtb);
+    eshd_node root = eshd_root(g_dtb);
 
     eshd_node node;
-    if(eshd_find_child(dtb, root, "reserved-memory", &node)) {
+    if(eshd_find_child(g_dtb, root, "reserved-memory", &node)) {
         eshd_node child;
-        for(bool found = eshd_first_child(dtb, node, &child); found; found = eshd_next_sibling(dtb, child, &child)) dtb_for_each_reg(dtb, node, child, tree_reserve_region);
+        for(bool found = eshd_first_child(g_dtb, node, &child); found; found = eshd_next_sibling(g_dtb, child, &child)) dtb_for_each_reg(g_dtb, node, child, tree_reserve_region);
     }
 
-    for(bool found = eshd_first_child(dtb, root, &node); found; found = eshd_next_sibling(dtb, node, &node)) {
+    for(bool found = eshd_first_child(g_dtb, root, &node); found; found = eshd_next_sibling(g_dtb, node, &node)) {
         eshd_prop device_type_prop;
-        if(!eshd_find_prop(dtb, node, "device_type", &device_type_prop)) continue;
+        if(!eshd_find_prop(g_dtb, node, "device_type", &device_type_prop)) continue;
 
-        eshd_bytes device_type = eshd_prop_value(dtb, device_type_prop);
+        eshd_bytes device_type = eshd_prop_value(g_dtb, device_type_prop);
         if(!eshd_bytes_eq_str(device_type, "memory")) continue;
 
-        dtb_for_each_reg(dtb, root, node, tree_free_region);
+        dtb_for_each_reg(g_dtb, root, node, tree_free_region);
     }
 
     // Claim tartarus and stack
     pmm_map_set((uintptr_t) ld_tartarus_start, (uintptr_t) ld_tartarus_end - (uintptr_t) ld_tartarus_start, PMM_MAP_TYPE_ALLOCATED, true);
-    pmm_map_set((uintptr_t) dtb_pointer, MATH_CEIL(dtb->length, PMM_GRANULARITY), PMM_MAP_TYPE_DEVICE_TREE, true);
+    pmm_map_set((uintptr_t) dtb_pointer, MATH_CEIL(g_dtb->length, PMM_GRANULARITY), PMM_MAP_TYPE_DEVICE_TREE, true);
 
     core();
     ASSERT_UNREACHABLE();
