@@ -19,6 +19,8 @@ The accepted options are documented in the [options.md](./options.md) file.
 # Example
 
 ```
+timeout = 5
+
 framebuffer = {
     strict_rgb = true
     width = 1200

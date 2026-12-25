@@ -14,6 +14,8 @@
 
 #define STATUS_CONTEXT_BEFORE 3
 
+#define DEFAULT_TIMEOUT 5
+
 config_t g_config;
 size_t g_config_selected_entry = 0;
 
@@ -99,10 +101,17 @@ void config_load(const char *data, size_t data_length) {
     config_t config = {
         .boot_entries = heap_alloc(boot_entries->object->field_count * sizeof(config_boot_entry_t)),
         .boot_entry_count = boot_entries->object->field_count,
+        .timeout = DEFAULT_TIMEOUT,
         .framebuffer_height = 1080,
         .framebuffer_width = 1920,
         .framebuffer_strict_rgb = false
     };
+
+    tcfg_value_t *timeout = tcfg_object_get_field(root, "timeout");
+    if(timeout != nullptr) {
+        if(timeout->type != TCFG_VALUE_TYPE_INTEGER) panic("Config Error: Invalid value for `timeout`");
+        config.timeout = timeout->integer;
+    }
 
     tcfg_value_t *fb = tcfg_object_get_field(root, "framebuffer");
     if(fb != nullptr) {
@@ -135,6 +144,8 @@ void config_load(const char *data, size_t data_length) {
         const char *name = boot_entries->object->field_keys[i];
         tcfg_value_t *boot_entry_value = boot_entries->object->field_values[i];
         if(boot_entry_value->type != TCFG_VALUE_TYPE_OBJECT) panic("Config Error: Invalid value for `boot_entries.%s`", name);
+
+        entry->name = heap_strdup(name);
 
         tcfg_value_t *kernel_value = tcfg_object_get_field(boot_entry_value->object, "kernel");
         if(kernel_value == nullptr) panic("Config Error: Missing entry `boot_entries.%s.kernel`", name);

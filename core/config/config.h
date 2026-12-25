@@ -5,6 +5,7 @@
 #include <stddef.h>
 
 typedef struct {
+    const char *name;
     const char *kernel;
     protocol_t protocol;
     union {
@@ -13,6 +14,8 @@ typedef struct {
 } config_boot_entry_t;
 
 typedef struct {
+    int timeout;
+
     bool framebuffer_strict_rgb;
     size_t framebuffer_width;
     size_t framebuffer_height;

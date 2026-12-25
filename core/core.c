@@ -10,9 +10,13 @@
 #include "dev/virtio/virtio_blk.h"
 #include "fs/fat.h"
 #include "fs/vfs.h"
+#include "graphics/draw.h"
+#include "lib/macros.h"
 #include "memory/heap.h"
 #include "memory/pmm.h"
 #include "protocol/protocol.h"
+#include "ui/menu.h"
+#include "ui/screen.h"
 
 #include "arch/uefi/disk.h"
 #include "arch/x86_64/bios/disk.h"
@@ -28,8 +32,24 @@
 #define VERSION_TAG ""
 #endif
 
+#define VERSION_STRING "Tartarus v" MACROS_STRINGIFY(VERSION_MAJOR) "." MACROS_STRINGIFY(VERSION_MINOR) VERSION_TAG
+
+static size_t boot_menu(fb_t *fb) {
+    const char **names = heap_alloc(g_config.boot_entry_count * sizeof(const char *));
+    for(size_t i = 0; i < g_config.boot_entry_count; i++) names[i] = g_config.boot_entries[i].name;
+
+    screen_t *screen = screen_fb_create(fb);
+    menu_t menu = {.title = VERSION_STRING, .items = names, .item_count = g_config.boot_entry_count, .default_item = g_config_selected_entry, .timeout = g_config.timeout};
+    size_t selected = menu_run(screen, &menu);
+    screen_fb_destroy(screen);
+    heap_free(names);
+
+    draw_fill_rect(fb, 0, 0, fb->width, fb->height, 0x000000);
+    return selected;
+}
+
 [[noreturn]] void core() {
-    log(LOG_LEVEL_INFO, "Tartarus v%u.%u%s", VERSION_MAJOR, VERSION_MINOR, VERSION_TAG);
+    log(LOG_LEVEL_INFO, "%s", VERSION_STRING);
 
     for(size_t i = 0; i < g_pmm_map_size; i++) {
         log(LOG_LEVEL_DEBUG, "pmm_map[%zu] = { base: %#" LOGFMT_X64 ", length: %#" LOGFMT_X64 ", type: %u }", i, g_pmm_map[i].base, g_pmm_map[i].length, g_pmm_map[i].type);
@@ -81,11 +101,6 @@
 
     log(LOG_LEVEL_INFO, "Config loaded (%u:%u)", config_node->vfs->partition->disk->id, config_node->vfs->partition->id);
 
-    // Find kernel
-    const char *kernel_path = g_config.boot_entries[g_config_selected_entry].kernel;
-    vfs_node_t *kernel_node = vfs_lookup(config_node->vfs, kernel_path);
-    if(kernel_node == nullptr) panic("kernel not present at \"%s\"", kernel_path);
-
     // Acquire framebuffer
     size_t fbw = g_config.framebuffer_width;
     size_t fbh = g_config.framebuffer_height;
@@ -97,6 +112,21 @@
     } else {
         log(LOG_LEVEL_WARN, "Failed to acquire framebuffer");
     }
+
+    // Boot menu
+    if(g_config.timeout != 0) {
+        if(fb != nullptr) {
+            g_config_selected_entry = boot_menu(fb);
+        } else {
+            log(LOG_LEVEL_INFO, "Skipping boot menu, no framebuffer available");
+        }
+    }
+    log(LOG_LEVEL_INFO, "Booting entry `%s`", g_config.boot_entries[g_config_selected_entry].name);
+
+    // Find kernel
+    const char *kernel_path = g_config.boot_entries[g_config_selected_entry].kernel;
+    vfs_node_t *kernel_node = vfs_lookup(config_node->vfs, kernel_path);
+    if(kernel_node == nullptr) panic("kernel not present at \"%s\"", kernel_path);
 
     // Handoff to protocol
     switch(g_config.boot_entries[g_config_selected_entry].protocol) {

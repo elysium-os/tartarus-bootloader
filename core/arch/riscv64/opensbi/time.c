@@ -8,6 +8,10 @@
 #include <stdint.h>
 
 static uint64_t get_timebase_freq() {
+    static uint64_t freq = 0;
+
+    if(freq != 0) return freq;
+
     if(g_dtb == nullptr) {
         log(LOG_LEVEL_WARN, "dtb missing");
         return 0;
@@ -31,9 +35,12 @@ static uint64_t get_timebase_freq() {
         return 0;
     }
 
+    if(value == 0) panic("failed to detect timebase-frequency");
+    freq = value;
+
     log(LOG_LEVEL_INFO, "timebase-frequency = %u Hz", value);
 
-    return value;
+    return freq;
 }
 
 static inline uint64_t get_rdtime(void) {
@@ -43,14 +50,11 @@ static inline uint64_t get_rdtime(void) {
 }
 
 time_t arch_time() {
-    static bool cached = false;
-    static uint64_t freq;
+    return get_rdtime() / get_timebase_freq();
+}
 
-    if(!cached) {
-        freq = get_timebase_freq();
-        if(freq == 0) panic("failed to detect timebase-frequency");
-        cached = true;
-    }
-
-    return get_rdtime() / freq;
+void arch_time_stall(uint32_t microseconds) {
+    uint64_t ticks = (microseconds * get_timebase_freq() + 999999) / 1000000;
+    uint64_t start = get_rdtime();
+    while(get_rdtime() - start < ticks);
 }
