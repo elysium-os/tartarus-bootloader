@@ -4,6 +4,9 @@
 
 #include <stdint.h>
 
+#define SMP_AP_INIT_TIMEOUT_US 1000000
+#define SMP_AP_INIT_POLL_US 100
+
 typedef struct smp_cpu {
 #ifdef __ARCH_X86_64
     uint64_t lapic_id;

@@ -6,6 +6,7 @@
 #include "arch/x86_64/cpuid.h"
 #include "arch/x86_64/lapic.h"
 #include "arch/x86_64/msr.h"
+#include "arch/x86_64/tsc.h"
 
 #include <stdint.h>
 

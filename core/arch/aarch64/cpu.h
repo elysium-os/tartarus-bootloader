@@ -11,9 +11,14 @@
     })
 
 #define AARCH64_CPU_COUNTER_READ() AARCH64_CPU_READ_SYSTEM_REG(cntpct_el0)
+#define AARCH64_CPU_COUNTER_FREQUENCY() AARCH64_CPU_READ_SYSTEM_REG(cntfrq_el0)
 
 #define AARCH64_CPU_DCACHE_LINE_SIZE (((AARCH64_CPU_READ_SYSTEM_REG(ctr_el0) >> 16) & 0xF) << 4)
 #define AARCH64_CPU_ICACHE_LINE_SIZE ((AARCH64_CPU_READ_SYSTEM_REG(ctr_el0) & 0xF) << 4)
+
+static inline void aarch64_cpu_relax() {
+    asm volatile("yield" : : : "memory");
+}
 
 static inline void aarch64_cpu_dcache_clean_poc_range(uintptr_t address, size_t size) {
     if(size == 0) return;
@@ -37,9 +42,4 @@ static inline void aarch64_cpu_icache_sync_pou_range(uintptr_t address, size_t s
 
     asm volatile("dsb sy");
     asm volatile("isb");
-}
-
-static inline void aarch64_cpu_counter_block(size_t cycles) {
-    uint64_t target = AARCH64_CPU_COUNTER_READ() + cycles;
-    while(AARCH64_CPU_COUNTER_READ() < target);
 }

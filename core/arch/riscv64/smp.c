@@ -1,6 +1,7 @@
 #include "arch/smp.h"
 
 #include "arch/cpu.h"
+#include "arch/time.h"
 #include "common/log.h"
 #include "dev/acpi.h"
 #include "dev/acpi/tables/madt.h"
@@ -16,8 +17,6 @@
 
 #include <stddef.h>
 #include <stdint.h>
-
-#define CYCLES_100K 100000
 
 #define ISA_EXT(C) (1u << ((C) - 'a'))
 #define ISA_BASELINE (ISA_EXT('i') | ISA_EXT('m') | ISA_EXT('a') | ISA_EXT('f') | ISA_EXT('d') | ISA_EXT('c'))
@@ -257,8 +256,8 @@ void arch_smp_initialize_aps(smp_cpu_t *cpu_list, ptm_address_space_t *address_s
         cpu->init_failed = ret.error != 0;
 
         if(!cpu->init_failed) {
-            for(int i = 0; i < 100000; i++) {
-                riscv_cpu_counter_block(CYCLES_100K);
+            for(uint32_t waited = 0; waited < SMP_AP_INIT_TIMEOUT_US; waited += SMP_AP_INIT_POLL_US) {
+                arch_time_stall(SMP_AP_INIT_POLL_US);
                 uint64_t init = __atomic_load_n(&ap_info->init, __ATOMIC_ACQUIRE);
                 if(init == AP_INIT_OK) goto end;
                 if(init == AP_INIT_SATP_UNSUPPORTED) {

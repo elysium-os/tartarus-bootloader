@@ -1,6 +1,7 @@
 #include "arch/acpi.h"
 #include "arch/fb.h"
 #include "arch/smp.h"
+#include "arch/time.h"
 #include "common/log.h"
 #include "common/panic.h"
 #include "config/config.h"
@@ -63,16 +64,19 @@ static size_t boot_menu(fb_t *fb) {
     // ACPI init
     g_rsdp = arch_acpi_find_rsdp();
 
+    // Time init
+    arch_time_initialize();
+
     // Discover disks
 #ifdef __PLATFORM_X86_64_BIOS
     bios_disk_initialize();
 #endif
 #ifdef __UEFI
     uefi_disk_initialize();
-#endif
-
+#else
     dtb_init_devices();
     virtio_blk_initialize();
+#endif
 
     if(g_disks == nullptr) panic("Failed to find usable block devices");
 

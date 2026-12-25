@@ -1,5 +1,6 @@
 #include "arch/cpu.h"
 
+#include "common/log.h"
 #include "common/panic.h"
 
 #include "arch/aarch64/cpu.h"

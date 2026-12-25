@@ -1,6 +1,7 @@
 #include "arch/smp.h"
 
 #include "arch/cpu.h"
+#include "arch/time.h"
 #include "common/log.h"
 #include "common/panic.h"
 #include "dev/acpi.h"
@@ -12,11 +13,11 @@
 #include "arch/x86_64/cpu.h"
 #include "arch/x86_64/gdt.h"
 #include "arch/x86_64/lapic.h"
-#include "arch/x86_64/tsc.h"
 
 #include <stdint.h>
 
-#define CYCLES_10MIL 10000000
+#define INIT_DELAY_US 10000
+#define SIPI_DELAY_US 200
 
 // has to match boot_info in apinit.asm
 typedef struct [[gnu::packed]] {
@@ -110,12 +111,14 @@ void arch_smp_initialize_aps(smp_cpu_t *cpu_list, ptm_address_space_t *address_s
         asm volatile("" : : : "memory");
 
         x86_64_lapic_ipi_init(cpu->lapic_id);
-        x86_64_tsc_block(CYCLES_10MIL);
+        arch_time_stall(INIT_DELAY_US);
+        x86_64_lapic_ipi_startup(cpu->lapic_id, g_smp_reserved_init_page);
+        arch_time_stall(SIPI_DELAY_US);
         x86_64_lapic_ipi_startup(cpu->lapic_id, g_smp_reserved_init_page);
 
         if(!cpu->init_failed) {
-            for(int i = 0; i < 1000; i++) {
-                x86_64_tsc_block(CYCLES_10MIL);
+            for(uint32_t waited = 0; waited < SMP_AP_INIT_TIMEOUT_US; waited += SMP_AP_INIT_POLL_US) {
+                arch_time_stall(SMP_AP_INIT_POLL_US);
                 uint8_t value = 0;
                 asm volatile("lock xadd %0, %1" : "+r"(value) : "m"(ap_info->init) : "memory");
                 if(value > 0) goto end;

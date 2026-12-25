@@ -2,6 +2,7 @@
 #include "common/log.h"
 #include "common/panic.h"
 #include "core.h"
+#include "dev/dtb.h"
 #include "efi/efierr.h"
 #include "lib/mem.h"
 #include "memory/pmm.h"
@@ -121,6 +122,19 @@ static log_sink_t g_qemu_debug_sink = {.level = LOG_LEVEL_DEBUG, .char_out = qem
 
         pmm_map_add(entry->PhysicalStart, entry->NumberOfPages * PMM_GRANULARITY, type);
     }
+
+#ifndef __ARCH_X86_64
+    // Check for DTB
+    EFI_GUID dtb_guid = EFI_DTB_TABLE_GUID;
+    for(UINTN i = 0; i < g_uefi_system_table->NumberOfTableEntries; i++) {
+        EFI_CONFIGURATION_TABLE *table = &g_uefi_system_table->ConfigurationTable[i];
+
+        if(compare_guid(&table->VendorGuid, &dtb_guid)) {
+            dtb_init(table->VendorTable);
+            break;
+        }
+    }
+#endif
 
     core();
     __builtin_unreachable();

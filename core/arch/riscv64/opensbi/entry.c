@@ -37,6 +37,8 @@ void tree_reserve_region(uintptr_t base, size_t len) {
     log(LOG_LEVEL_DEBUG, "tartarus riscv <3");
     log(LOG_LEVEL_DEBUG, "hart = %lu, dtb = 0x%lx", hart_id, dtb_pointer);
 
+    arch_cpu_init();
+
     if(dtb_pointer == 0) panic("Received null dtb pointer from opensbi");
     if(!dtb_init((void *) dtb_pointer)) panic("Failed to validate device tree");
 

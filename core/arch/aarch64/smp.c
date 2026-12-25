@@ -1,6 +1,7 @@
 #include "arch/smp.h"
 
 #include "arch/cpu.h"
+#include "arch/time.h"
 #include "common/log.h"
 #include "common/panic.h"
 #include "dev/acpi.h"
@@ -17,8 +18,6 @@
 
 #define PSCI_COMPLIANT (1 << 0)
 #define PSCI_USE_HVC (1 << 1)
-
-#define CYCLES_100K 100000
 
 // has to match boot_info in apinit.S
 typedef struct [[gnu::packed]] {
@@ -112,8 +111,8 @@ void arch_smp_initialize_aps(smp_cpu_t *cpu_list, ptm_address_space_t *address_s
         }
 
         if(retval == 0) {
-            for(int i = 0; i < 100000; i++) {
-                aarch64_cpu_counter_block(CYCLES_100K);
+            for(uint32_t waited = 0; waited < SMP_AP_INIT_TIMEOUT_US; waited += SMP_AP_INIT_POLL_US) {
+                arch_time_stall(SMP_AP_INIT_POLL_US);
 
                 uint64_t value = 0;
                 asm volatile("ldar %0, %1" : "=r"(value) : "m"(ap_info->init) : "memory");
