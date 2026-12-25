@@ -42,14 +42,14 @@ local cc_runtime = fab.dependency("cc-runtime")
 local esh = fab.dependency("esh")
 
 -- Common
-local core_sources = sources(
-    project_dir:glob("core/**/*.c", "!core/arch/**"),
+local srcs = sources(
+    project_dir:glob("src/**/*.c", "!src/arch/**"),
     cc_runtime / "src/cc-runtime.c"
 )
 
 local include_dirs = {
     c.include_dir(project_dir),
-    c.include_dir(project_dir / "core"),
+    c.include_dir(project_dir / "src"),
     c.include_dir(freestanding_c_headers / "include"),
     c.include_dir(esh)
 }
@@ -112,7 +112,7 @@ if architecture == "x86_64" then
         "-zmax-page-size=0x1000"
     })
 
-    table.extend(core_sources, sources(project_dir:glob("core/arch/x86_64/**/*.{c,asm}", "!core/arch/x86_64/{uefi,bios}/**")))
+    table.extend(srcs, sources(project_dir:glob("src/arch/x86_64/**/*.{c,asm}", "!src/arch/x86_64/{uefi,bios}/**")))
 
     if firmware == "bios" then
         table.insert(defines, "__PLATFORM_X86_64_BIOS")
@@ -133,9 +133,9 @@ if architecture == "x86_64" then
             "-melf_i386",
         })
 
-        table.extend(core_sources, sources(project_dir:glob("core/arch/x86_64/bios/**/*.{c,asm}")))
+        table.extend(srcs, sources(project_dir:glob("src/arch/x86_64/bios/**/*.{c,asm}", "!src/arch/x86_64/bios/bootsector.asm")))
 
-        linker_script = fab.resolve_source(project_dir / "core/arch/x86_64/bios/tartarus.ld")
+        linker_script = fab.resolve_source(project_dir / "src/arch/x86_64/bios/tartarus.ld")
     end
 
     if firmware == "uefi" then
@@ -160,7 +160,7 @@ if architecture == "x86_64" then
             "-pie"
         })
 
-        table.extend(core_sources, sources(project_dir:glob("core/arch/x86_64/uefi/**/*.{c,asm}")))
+        table.extend(srcs, sources(project_dir:glob("src/arch/x86_64/uefi/**/*.{c,asm}")))
     end
 end
 
@@ -183,7 +183,7 @@ if architecture == "aarch64" then
         "-pie"
     })
 
-    table.extend(core_sources, sources(project_dir:glob("core/arch/aarch64/**/*.{c,S}")))
+    table.extend(srcs, sources(project_dir:glob("src/arch/aarch64/**/*.{c,S}")))
 
     if firmware == "uefi" then
         table.insert(defines, "__PLATFORM_AARCH64_UEFI")
@@ -208,14 +208,14 @@ if architecture == "riscv64" then
         "-ztext",
     })
 
-    table.extend(core_sources, sources(project_dir:glob("core/arch/riscv64/**/*.{c,S}", "!core/arch/riscv64/{uefi,opensbi}/**")))
+    table.extend(srcs, sources(project_dir:glob("src/arch/riscv64/**/*.{c,S}", "!src/arch/riscv64/{uefi,opensbi}/**")))
 
     if firmware == "opensbi" then
         table.insert(flags.c, "-fno-pic")
 
         table.insert(defines, "__PLATFORM_RISCV64_OPENSBI")
-        table.extend(core_sources, sources(project_dir:glob("core/arch/riscv64/opensbi/**/*.{c,S}")))
-        linker_script = fab.resolve_source(project_dir / "core/arch/riscv64/opensbi/tartarus.ld")
+        table.extend(srcs, sources(project_dir:glob("src/arch/riscv64/opensbi/**/*.{c,S}")))
+        linker_script = fab.resolve_source(project_dir / "src/arch/riscv64/opensbi/tartarus.ld")
     end
 
     if firmware == "uefi" then
@@ -229,13 +229,13 @@ end
 if firmware == "uefi" then
     table.insert(defines, "__UEFI")
 
-    table.extend(core_sources, sources(project_dir:glob("core/arch/uefi/**/*.c")))
+    table.extend(srcs, sources(project_dir:glob("src/arch/uefi/**/*.c")))
 
     local pico_efi = fab.dependency("pico-efi")
 
     table.insert(include_dirs, c.include_dir(pico_efi / "inc"))
 
-    table.extend(core_sources, sources(
+    table.extend(srcs, sources(
         pico_efi / architecture / "reloc.c",
         pico_efi / architecture / "entry.S"
     ))
@@ -270,15 +270,15 @@ if architecture == "x86_64" then
     generators.asm = function(sources) return asmc:generate(sources, flags.asm) end
 
     if firmware == "bios" then
-        local bootsector_source = fab.resolve_source(project_dir / "boot/x86_64-bios.asm")
+        local bootsector_source = fab.resolve_source(project_dir / "src/arch/x86_64/bios/bootsector.asm")
 
-        install["share/tartarus/x86_64-bios.bin"] = asmc:assemble("x86_64-bios.bin", bootsector_source, { "-f", "bin" })
+        install["share/tartarus/x86_64-bios-bootsector.bin"] = asmc:assemble("x86_64-bios-bootsector.bin", bootsector_source, { "-f", "bin" })
     end
 end
 
-local core_objects = generate(core_sources, generators)
-local core = linker:link("tartarus.elf", core_objects, flags.ld, linker_script)
-local binary = objcopy_rule:build("tartarus.bin", { core }, {})
+local objs = generate(srcs, generators)
+local elf = linker:link("tartarus.elf", objs, flags.ld, linker_script)
+local binary = objcopy_rule:build("tartarus.bin", { elf }, {})
 
 if options.platform == "x86_64-bios" then
     install["share/tartarus/tartarus.sys"] = binary
