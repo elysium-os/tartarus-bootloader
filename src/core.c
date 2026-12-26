@@ -19,8 +19,14 @@
 #include "ui/menu.h"
 #include "ui/screen.h"
 
+#ifdef __UEFI
 #include "arch/uefi/disk.h"
+#endif
+
+#ifdef __ARCH_X86_64
 #include "arch/x86_64/bios/disk.h"
+#include "arch/x86_64/smp.h"
+#endif
 
 #include <stddef.h>
 
@@ -58,7 +64,7 @@ static size_t boot_menu(fb_t *fb) {
     log(LOG_LEVEL_INFO, "Loaded physical memory map (%zu entries)", g_pmm_map_size);
 
 #ifdef __ARCH_X86_64
-    g_smp_reserved_init_page = pmm_alloc(PMM_AREA_LOWMEM, 1);
+    g_x86_64_smp_reserved_init_page = pmm_alloc(PMM_AREA_LOWMEM, 1);
 #endif
 
     // ACPI init
@@ -69,7 +75,7 @@ static size_t boot_menu(fb_t *fb) {
 
     // Discover disks
 #ifdef __PLATFORM_X86_64_BIOS
-    bios_disk_initialize();
+    x86_64_bios_disk_initialize();
 #endif
 #ifdef __UEFI
     uefi_disk_initialize();

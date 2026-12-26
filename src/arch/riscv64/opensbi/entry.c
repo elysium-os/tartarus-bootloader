@@ -7,6 +7,7 @@
 #include "lib/math.h"
 #include "memory/pmm.h"
 
+#include "arch/riscv64/cpu.h"
 #include "arch/riscv64/sbi.h"
 
 #include <esh_dtb.h>
@@ -19,19 +20,19 @@ extern nullptr_t ld_tartarus_end[];
 
 static log_sink_t g_sbi_putchar_sink = {
     .level = LOG_LEVEL_DEBUG,
-    .char_out = sbi_legacy_putc,
+    .char_out = riscv64_sbi_legacy_putc,
 };
 
-void tree_free_region(uintptr_t base, size_t len) {
+static void tree_free_region(uintptr_t base, size_t len) {
     pmm_map_add(base, len, PMM_MAP_TYPE_FREE);
 }
 
-void tree_reserve_region(uintptr_t base, size_t len) {
+static void tree_reserve_region(uintptr_t base, size_t len) {
     pmm_map_set(base, len, PMM_MAP_TYPE_RESERVED, true);
 }
 
 [[noreturn]] void riscv64_opensbi_entry(uint64_t hart_id, uint64_t dtb_pointer) {
-    sbi_legacy_putc('\n');
+    riscv64_sbi_legacy_putc('\n');
     log_sink_add(&g_sbi_putchar_sink);
 
     log(LOG_LEVEL_DEBUG, "tartarus riscv <3");
@@ -42,7 +43,7 @@ void tree_reserve_region(uintptr_t base, size_t len) {
     if(dtb_pointer == 0) panic("Received null dtb pointer from opensbi");
     if(!dtb_init((void *) dtb_pointer)) panic("Failed to validate device tree");
 
-    g_bsp_hart_id = hart_id;
+    g_riscv64_cpu_bsp_hart_id = hart_id;
 
     eshd_node root = eshd_root(g_dtb);
 

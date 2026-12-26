@@ -30,11 +30,11 @@ typedef struct [[gnu::packed]] {
     uint64_t park_address;
 } ap_info_t;
 
-extern nullptr_t g_apinit_start[];
-extern nullptr_t g_apinit_end[];
+extern nullptr_t g_aarch64_apinit_start[];
+extern nullptr_t g_aarch64_apinit_end[];
 
-extern int64_t apinit_smc(uint64_t mpidr, uint64_t entry, uint64_t context);
-extern int64_t apinit_hvc(uint64_t mpidr, uint64_t entry, uint64_t context);
+extern int64_t aarch64_apinit_smc(uint64_t mpidr, uint64_t entry, uint64_t context);
+extern int64_t aarch64_apinit_hvc(uint64_t mpidr, uint64_t entry, uint64_t context);
 
 smp_cpu_t *arch_smp_discover_cpus() {
     madt_t *madt = (madt_t *) acpi_find_table(g_rsdp, "APIC");
@@ -60,7 +60,7 @@ smp_cpu_t *arch_smp_discover_cpus() {
         cpu->init_failed = false;
         cpu->park_address = nullptr;
         cpu->mpidr = gicc_record->mpidr;
-        cpu->is_bsp = gicc_record->mpidr == g_bsp_mpidr;
+        cpu->is_bsp = gicc_record->mpidr == g_aarch64_cpu_bsp_mpidr;
         cpu->next = cpus;
         cpus = cpu;
     }
@@ -77,9 +77,9 @@ void arch_smp_initialize_aps(smp_cpu_t *cpu_list, ptm_address_space_t *address_s
 
     void *apinit_page = pmm_alloc(PMM_AREA_STANDARD, 1);
 
-    size_t apinit_size = (uintptr_t) g_apinit_end - (uintptr_t) g_apinit_start;
+    size_t apinit_size = (uintptr_t) g_aarch64_apinit_end - (uintptr_t) g_aarch64_apinit_start;
     if(apinit_size + sizeof(ap_info_t) > PMM_GRANULARITY) panic("Unable to fit AP initialization code into a page");
-    memcpy(apinit_page, (void *) g_apinit_start, apinit_size);
+    memcpy(apinit_page, (void *) g_aarch64_apinit_start, apinit_size);
 
     ap_info_t *ap_info = (ap_info_t *) (apinit_page + apinit_size);
 
@@ -105,9 +105,9 @@ void arch_smp_initialize_aps(smp_cpu_t *cpu_list, ptm_address_space_t *address_s
 
         int64_t retval;
         if(use_hvc) {
-            retval = apinit_hvc(cpu->mpidr, (uintptr_t) apinit_page, 0);
+            retval = aarch64_apinit_hvc(cpu->mpidr, (uintptr_t) apinit_page, 0);
         } else {
-            retval = apinit_smc(cpu->mpidr, (uintptr_t) apinit_page, 0);
+            retval = aarch64_apinit_smc(cpu->mpidr, (uintptr_t) apinit_page, 0);
         }
 
         if(retval == 0) {

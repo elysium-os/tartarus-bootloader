@@ -1,9 +1,9 @@
 .equ AP_INIT_OK, 67
 .equ AP_INIT_SATP_UNSUPPORTED, 68
 
-.global g_apinit_start
+.global g_riscv64_apinit_start
 
-g_apinit_start:
+g_riscv64_apinit_start:
     ld sp, 8(a1)
 
     li t1, 0x200000000

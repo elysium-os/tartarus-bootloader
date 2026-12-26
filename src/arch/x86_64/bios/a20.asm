@@ -9,8 +9,8 @@ KB_DATA equ 0x60
 ; Returns:
 ;   cf = success
 ;
-global a20_enable
-a20_enable:
+global x86_64_bios_a20_enable
+x86_64_bios_a20_enable:
     pusha
 
     call test_a20

@@ -13,6 +13,7 @@
 #include "arch/x86_64/cpu.h"
 #include "arch/x86_64/gdt.h"
 #include "arch/x86_64/lapic.h"
+#include "arch/x86_64/smp.h"
 
 #include <stdint.h>
 
@@ -32,10 +33,10 @@ typedef struct [[gnu::packed]] {
     uint8_t set_la57;
 } ap_info_t;
 
-extern nullptr_t g_apinit_start[];
-extern nullptr_t g_apinit_end[];
+extern nullptr_t g_x86_64_apinit_start[];
+extern nullptr_t g_x86_64_apinit_end[];
 
-void *g_smp_reserved_init_page;
+void *g_x86_64_smp_reserved_init_page;
 
 smp_cpu_t *arch_smp_discover_cpus() {
     madt_t *madt = (madt_t *) acpi_find_table(g_rsdp, "APIC");
@@ -76,7 +77,7 @@ smp_cpu_t *arch_smp_discover_cpus() {
         cpu->init_failed = false;
         cpu->park_address = nullptr;
         cpu->lapic_id = lapic_id;
-        cpu->is_bsp = lapic_id == g_bsp_lapic_id;
+        cpu->is_bsp = lapic_id == g_x86_64_cpu_bsp_lapic_id;
         cpu->next = cpus;
         cpus = cpu;
     }
@@ -85,11 +86,11 @@ smp_cpu_t *arch_smp_discover_cpus() {
 }
 
 void arch_smp_initialize_aps(smp_cpu_t *cpu_list, ptm_address_space_t *address_space, uint64_t stack_pgcnt, uint64_t hhdm_offset) {
-    size_t apinit_size = (uintptr_t) g_apinit_end - (uintptr_t) g_apinit_start;
+    size_t apinit_size = (uintptr_t) g_x86_64_apinit_end - (uintptr_t) g_x86_64_apinit_start;
     if(apinit_size + sizeof(ap_info_t) > PMM_GRANULARITY) panic("Unable to fit AP initialization code into a page");
-    memcpy(g_smp_reserved_init_page, (void *) g_apinit_start, apinit_size);
+    memcpy(g_x86_64_smp_reserved_init_page, (void *) g_x86_64_apinit_start, apinit_size);
 
-    ap_info_t *ap_info = (ap_info_t *) (g_smp_reserved_init_page + apinit_size);
+    ap_info_t *ap_info = (ap_info_t *) (g_x86_64_smp_reserved_init_page + apinit_size);
     ap_info->pml4 = (uintptr_t) address_space->top_page_table;
     ap_info->gdtr_limit = g_x86_64_gdt_limit;
     ap_info->gdtr_base = (uintptr_t) g_x86_64_gdt;
@@ -112,9 +113,9 @@ void arch_smp_initialize_aps(smp_cpu_t *cpu_list, ptm_address_space_t *address_s
 
         x86_64_lapic_ipi_init(cpu->lapic_id);
         arch_time_stall(INIT_DELAY_US);
-        x86_64_lapic_ipi_startup(cpu->lapic_id, g_smp_reserved_init_page);
+        x86_64_lapic_ipi_startup(cpu->lapic_id, g_x86_64_smp_reserved_init_page);
         arch_time_stall(SIPI_DELAY_US);
-        x86_64_lapic_ipi_startup(cpu->lapic_id, g_smp_reserved_init_page);
+        x86_64_lapic_ipi_startup(cpu->lapic_id, g_x86_64_smp_reserved_init_page);
 
         if(!cpu->init_failed) {
             for(uint32_t waited = 0; waited < SMP_AP_INIT_TIMEOUT_US; waited += SMP_AP_INIT_POLL_US) {

@@ -10,6 +10,7 @@
 #include "arch/uefi/uefi.h"
 
 #ifdef __ARCH_RISCV64
+#include "arch/riscv64/cpu.h"
 #include "arch/riscv64/sbi.h"
 
 #include <efi/protocol/riscv/efiboot.h>
@@ -34,7 +35,7 @@ static log_sink_t g_qemu_debug_sink = {.level = LOG_LEVEL_DEBUG, .char_out = qem
     log_sink_add(&g_qemu_debug_sink);
 #endif
 #if defined(__ARCH_RISCV64) && defined(__BUILD_DEBUG)
-    static log_sink_t g_sbi_putchar_sink = {.level = LOG_LEVEL_DEBUG, .char_out = sbi_legacy_putc};
+    static log_sink_t g_sbi_putchar_sink = {.level = LOG_LEVEL_DEBUG, .char_out = riscv64_sbi_legacy_putc};
     log_sink_add(&g_sbi_putchar_sink);
 #else
     log_sink_add(&g_uefi_log_sink);
@@ -49,7 +50,7 @@ static log_sink_t g_qemu_debug_sink = {.level = LOG_LEVEL_DEBUG, .char_out = qem
     UINTN hartid;
     if(p->GetBootHartId(p, &hartid) != EFI_SUCCESS) panic("Failed to get boot hart id");
 
-    g_bsp_hart_id = hartid;
+    g_riscv64_cpu_bsp_hart_id = hartid;
 #endif
 
     arch_cpu_init();
@@ -129,7 +130,7 @@ static log_sink_t g_qemu_debug_sink = {.level = LOG_LEVEL_DEBUG, .char_out = qem
     for(UINTN i = 0; i < g_uefi_system_table->NumberOfTableEntries; i++) {
         EFI_CONFIGURATION_TABLE *table = &g_uefi_system_table->ConfigurationTable[i];
 
-        if(compare_guid(&table->VendorGuid, &dtb_guid)) {
+        if(uefi_compare_guid(&table->VendorGuid, &dtb_guid)) {
             dtb_init(table->VendorTable);
             break;
         }

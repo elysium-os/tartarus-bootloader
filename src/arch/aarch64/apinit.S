@@ -2,9 +2,9 @@
 
 .equ PSCI_CPU_ON, 0xC4000003
 
-.global apinit_smc
+.global aarch64_apinit_smc
 
-apinit_smc:
+aarch64_apinit_smc:
     mov x3, x2                                  // X3=context
     mov x2, x1                                  // X2=entry
     mov x1, x0                                  // X1=mpidr
@@ -12,9 +12,9 @@ apinit_smc:
     smc #0
     ret
 
-.global apinit_hvc
+.global aarch64_apinit_hvc
 
-apinit_hvc:
+aarch64_apinit_hvc:
     mov x3, x2                                  // X3=context
     mov x2, x1                                  // X2=entry
     mov x1, x0                                  // X1=mpidr
@@ -22,10 +22,10 @@ apinit_hvc:
     hvc #0
     ret
 
-.global g_apinit_start
-.global g_apinit_end
+.global g_aarch64_apinit_start
+.global g_aarch64_apinit_end
 
-g_apinit_start:
+g_aarch64_apinit_start:
     msr daifset, 0b1111
 
     adr x5, boot_info
@@ -73,7 +73,7 @@ g_apinit_start:
 
 .balign 8
 
-g_apinit_end:
+g_aarch64_apinit_end:
 
 boot_info:
     .init: .skip 8

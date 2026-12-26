@@ -18,12 +18,12 @@
 #define SCANCODE_PAGE_DOWN 0x51
 
 bool arch_input_poll(input_key_t *key) {
-    int_regs_t regs = {.eax = 0x0100};
-    int_exec(0x16, &regs);
-    if(regs.eflags & INT_REGS_EFLAGS_ZF) return false;
+    x86_64_bios_int_regs_t regs = {.eax = 0x0100};
+    x86_64_bios_int_exec(0x16, &regs);
+    if(regs.eflags & X86_64_BIOS_INT_REGS_EFLAGS_ZF) return false;
 
-    regs = (int_regs_t) {.eax = 0x0000};
-    int_exec(0x16, &regs);
+    regs = (x86_64_bios_int_regs_t) {.eax = 0x0000};
+    x86_64_bios_int_exec(0x16, &regs);
     uint8_t scancode = (uint8_t) (regs.eax >> 8);
     uint8_t ascii = (uint8_t) regs.eax;
 

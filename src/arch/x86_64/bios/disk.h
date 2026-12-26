@@ -1,3 +1,3 @@
 #pragma once
 
-void bios_disk_initialize();
+void x86_64_bios_disk_initialize();

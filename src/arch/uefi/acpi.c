@@ -18,8 +18,8 @@ void *arch_acpi_find_rsdp() {
     for(UINTN i = 0; i < g_uefi_system_table->NumberOfTableEntries; i++) {
         EFI_CONFIGURATION_TABLE *table = &g_uefi_system_table->ConfigurationTable[i];
 
-        if(compare_guid(&table->VendorGuid, &v1) && checksum(table->VendorTable, sizeof(acpi_rsdp_t))) rsdp = table->VendorTable;
-        if(compare_guid(&table->VendorGuid, &v2) && checksum(table->VendorTable, sizeof(acpi_rsdp_ext_t))) return table->VendorTable;
+        if(uefi_compare_guid(&table->VendorGuid, &v1) && checksum(table->VendorTable, sizeof(acpi_rsdp_t))) rsdp = table->VendorTable;
+        if(uefi_compare_guid(&table->VendorGuid, &v2) && checksum(table->VendorTable, sizeof(acpi_rsdp_ext_t))) return table->VendorTable;
     }
 
     return rsdp;

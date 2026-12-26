@@ -10,7 +10,7 @@
 
 #include <stdint.h>
 
-uint32_t g_bsp_lapic_id;
+uint32_t g_x86_64_cpu_bsp_lapic_id;
 
 bool g_x86_64_cpu_nx_support = false;
 bool g_x86_64_cpu_pdpe1gb_support = false;
@@ -37,9 +37,9 @@ void arch_cpu_init() {
     }
     if(!g_x86_64_cpu_pdpe1gb_support) log(LOG_LEVEL_WARN, "no support for 1gb mappings");
 
-    g_bsp_lapic_id = x86_64_cpuid(1).ebx >> 24;
-    log(LOG_LEVEL_INFO, "BSP ID: %u", g_bsp_lapic_id);
-    if(g_bsp_lapic_id != x86_64_lapic_id()) panic("Current lapic id does not match BSP id");
+    g_x86_64_cpu_bsp_lapic_id = x86_64_cpuid(1).ebx >> 24;
+    log(LOG_LEVEL_INFO, "BSP ID: %u", g_x86_64_cpu_bsp_lapic_id);
+    if(g_x86_64_cpu_bsp_lapic_id != x86_64_lapic_id()) panic("Current lapic id does not match BSP id");
 }
 
 [[noreturn]] void arch_cpu_halt() {

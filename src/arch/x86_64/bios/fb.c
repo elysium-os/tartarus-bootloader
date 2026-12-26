@@ -79,8 +79,8 @@ typedef struct [[gnu::packed]] {
 } vesa_vbe_mode_info_t;
 
 static inline bool get_mode_info(uint16_t mode, vesa_vbe_mode_info_t *dest) {
-    int_regs_t regs = {.eax = 0x4F01, .ecx = mode, .es = INT_16BIT_SEGMENT(dest), .edi = INT_16BIT_OFFSET(dest)};
-    int_exec(0x10, &regs);
+    x86_64_bios_int_regs_t regs = {.eax = 0x4F01, .ecx = mode, .es = X86_64_BIOS_INT_16BIT_SEGMENT(dest), .edi = X86_64_BIOS_INT_16BIT_OFFSET(dest)};
+    x86_64_bios_int_exec(0x10, &regs);
     return (regs.eax & 0xFFFF) != 0x4F;
 }
 
@@ -91,14 +91,14 @@ fb_t *arch_fb_acquire(uint32_t target_width, uint32_t target_height, bool strict
     ((uint8_t *) &vbe_info)[2] = (uint8_t) 'E';
     ((uint8_t *) &vbe_info)[3] = (uint8_t) '2';
 
-    int_regs_t regs = {.eax = 0x4F00, .es = INT_16BIT_SEGMENT(&vbe_info), .edi = INT_16BIT_OFFSET(&vbe_info)};
-    int_exec(0x10, &regs);
+    x86_64_bios_int_regs_t regs = {.eax = 0x4F00, .es = X86_64_BIOS_INT_16BIT_SEGMENT(&vbe_info), .edi = X86_64_BIOS_INT_16BIT_OFFSET(&vbe_info)};
+    x86_64_bios_int_exec(0x10, &regs);
     if((regs.eax & 0xFFFF) != 0x4F) return nullptr;
     bool closest_found = false;
     uint16_t closest = 0;
     uint64_t closest_diff = UINT64_MAX;
 
-    uint16_t *modes = (uint16_t *) INT_16BIT_DESEGMENT(vbe_info.video_modes_segment, vbe_info.video_modes_offset);
+    uint16_t *modes = (uint16_t *) X86_64_BIOS_INT_16BIT_DESEGMENT(vbe_info.video_modes_segment, vbe_info.video_modes_offset);
     vesa_vbe_mode_info_t mode_info;
     while(*modes != 0xFFFF) {
         uint16_t mode = *modes++;
@@ -121,10 +121,10 @@ fb_t *arch_fb_acquire(uint32_t target_width, uint32_t target_height, bool strict
     }
     if(!closest_found) return nullptr;
 
-    memset(&regs, 0, sizeof(int_regs_t));
+    memset(&regs, 0, sizeof(x86_64_bios_int_regs_t));
     regs.eax = 0x4F02;
     regs.ebx = closest | USE_LFB;
-    int_exec(0x10, &regs);
+    x86_64_bios_int_exec(0x10, &regs);
     if((regs.eax & 0xFFFF) != 0x4F) return nullptr;
 
     get_mode_info(closest, &mode_info);

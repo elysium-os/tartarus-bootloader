@@ -5,7 +5,7 @@
 
 size_t g_riscv64_cpu_max_level_count = 5;
 
-uint64_t g_bsp_hart_id;
+uint64_t g_riscv64_cpu_bsp_hart_id;
 
 void arch_cpu_init() {}
 

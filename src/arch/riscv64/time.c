@@ -61,6 +61,6 @@ void arch_time_initialize() {
 void arch_time_stall(uint32_t microseconds) {
     ASSERT(g_riscv64_time_frequency != 0);
     uint64_t ticks = time_microseconds_to_ticks(microseconds, g_riscv64_time_frequency);
-    uint64_t start = RISCV_CPU_READ_TIME();
-    while(RISCV_CPU_READ_TIME() - start < ticks) riscv64_cpu_relax();
+    uint64_t start = RISCV64_CPU_READ_TIME();
+    while(RISCV64_CPU_READ_TIME() - start < ticks) riscv64_cpu_relax();
 }

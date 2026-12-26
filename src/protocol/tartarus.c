@@ -24,6 +24,14 @@
 #include "arch/uefi/uefi.h"
 #endif
 
+#ifdef __ARCH_X86_64
+#include "arch/x86_64/cpu.h"
+#elif __ARCH_AARCH64
+#include "arch/aarch64/cpu.h"
+#elif __ARCH_RISCV64
+#include "arch/riscv64/cpu.h"
+#endif
+
 #define MAJOR_VERSION 5
 #define MINOR_VERSION 0
 
@@ -279,11 +287,11 @@ static uint64_t g_hhdm_offset;
         bsp_cpu->state = TARTARUS_CPU_STATE_OK;
 
 #if defined(__ARCH_X86_64)
-        bsp_cpu->lapic_id = g_bsp_lapic_id;
+        bsp_cpu->lapic_id = g_x86_64_cpu_bsp_lapic_id;
 #elif defined(__ARCH_RISCV64)
-        bsp_cpu->hart_id = g_bsp_hart_id;
+        bsp_cpu->hart_id = g_riscv64_cpu_bsp_hart_id;
 #elif defined(__ARCH_AARCH64)
-        bsp_cpu->mpidr = g_bsp_mpidr;
+        bsp_cpu->mpidr = g_aarch64_cpu_bsp_mpidr;
 #endif
 
         bsp_cpu->park_address = (__TARTARUS_PTR(tartarus_vaddr_t *)) 0;

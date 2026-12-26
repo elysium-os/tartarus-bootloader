@@ -1,12 +1,12 @@
-global g_apinit_start
-global g_apinit_end
+global g_x86_64_apinit_start
+global g_x86_64_apinit_end
 
 section .rodata
 
-%define off(addr) ebx + (addr - g_apinit_start)
-%define off_cs(addr) cs:(addr - g_apinit_start)
+%define off(addr) ebx + (addr - g_x86_64_apinit_start)
+%define off_cs(addr) cs:(addr - g_x86_64_apinit_start)
 
-g_apinit_start:
+g_x86_64_apinit_start:
 bits 16
     cli
     cld
@@ -123,7 +123,7 @@ bits 64
 
     jmp qword [rax]
 
-g_apinit_end:
+g_x86_64_apinit_end:
 
 boot_info:
     .init: db 0

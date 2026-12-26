@@ -32,9 +32,9 @@
 
 static uint64_t satp_mode_for_level_count(size_t level_count) {
     switch(level_count) {
-        case 3:  return ARCH_CSR_SATP_MODE_SV39;
-        case 4:  return ARCH_CSR_SATP_MODE_SV48;
-        case 5:  return ARCH_CSR_SATP_MODE_SV57;
+        case 3:  return RISCV64_CSR_SATP_MODE_SV39;
+        case 4:  return RISCV64_CSR_SATP_MODE_SV48;
+        case 5:  return RISCV64_CSR_SATP_MODE_SV57;
         default: panic("ptm: no satp mode for %d-level paging", (int) level_count);
     }
 }
@@ -43,12 +43,12 @@ static bool probe_level_count(uint64_t *table, size_t level_count) {
     uint64_t leaf_size = PAGE_SIZE_AT_LEVEL(level_count);
     for(size_t i = 0; i < 256; i++) table[i] = (PA_TO_PPN(i * leaf_size) << PTE_PPN_SHIFT) | PTE_V | PTE_R | PTE_W | PTE_X | PTE_A | PTE_D;
 
-    uint64_t probe = ARCH_CSR_SATP_MAKE(satp_mode_for_level_count(level_count), (uintptr_t) table);
+    uint64_t probe = RISCV64_CSR_SATP_MAKE(satp_mode_for_level_count(level_count), (uintptr_t) table);
     uint64_t sstatus, original, readback;
     asm volatile(
         "csrrc %[sstatus], sstatus, %[sie]\n\tsfence.vma zero, zero\n\tcsrrw %[original], satp, %[probe]\n\tcsrr %[readback], satp\n\tcsrw satp, %[original]\n\tsfence.vma zero, zero\n\tcsrw sstatus, %[sstatus]"
         : [sstatus] "=&r"(sstatus), [original] "=&r"(original), [readback] "=&r"(readback)
-        : [sie] "r"(ARCH_CSR_SSTATUS_SIE), [probe] "r"(probe)
+        : [sie] "r"(RISCV64_CSR_SSTATUS_SIE), [probe] "r"(probe)
         : "memory"
     );
 
@@ -85,7 +85,7 @@ ptm_address_space_t *arch_ptm_create_address_space() {
     memset(top_pagemap, 0, PMM_GRANULARITY);
     as->top_page_table = top_pagemap;
 
-    as->satp_value = ARCH_CSR_SATP_MAKE(satp_mode_for_level_count(as->level_count), (uintptr_t) as->top_page_table);
+    as->satp_value = RISCV64_CSR_SATP_MAKE(satp_mode_for_level_count(as->level_count), (uintptr_t) as->top_page_table);
 
     return as;
 }

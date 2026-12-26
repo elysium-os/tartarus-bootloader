@@ -3,6 +3,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+extern uint64_t g_aarch64_cpu_bsp_mpidr;
+
 #define AARCH64_CPU_READ_SYSTEM_REG(REGISTER)           \
     ({                                                  \
         uint64_t reg;                                   \

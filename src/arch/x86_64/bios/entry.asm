@@ -1,7 +1,7 @@
 extern x86_64_bios_entry
 extern g_x86_64_gdt
 extern g_x86_64_gdt_limit
-extern a20_enable
+extern x86_64_bios_a20_enable
 
 bits 16
 section .entry
@@ -43,7 +43,7 @@ entry_real:
     jz error.long_mode_unsupported
 
     ; Enable the a20 line
-    call a20_enable
+    call x86_64_bios_a20_enable
     jnc error.couldnt_enable_a20
 
     cli

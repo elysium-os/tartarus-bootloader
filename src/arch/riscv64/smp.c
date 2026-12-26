@@ -33,7 +33,7 @@ typedef struct {
     uint64_t park_address;
 } ap_info_t;
 
-extern nullptr_t g_apinit_start[];
+extern nullptr_t g_riscv64_apinit_start[];
 
 static uint32_t parse_isa_string(const char *isa, size_t length) {
     static const char prefix[] = {'r', 'v', '6', '4'};
@@ -163,7 +163,7 @@ static smp_cpu_t *discover_cpus_device_tree(eshd_dtb *dtb) {
             continue;
         }
 
-        bool is_bsp = hart_id == g_bsp_hart_id;
+        bool is_bsp = hart_id == g_riscv64_cpu_bsp_hart_id;
         if(!is_cpu_bootable(dtb, current, hart_id)) {
             if(!is_bsp) {
                 log(LOG_LEVEL_WARN, "Rejecting CPU (hart %u)", hart_id);
@@ -217,7 +217,7 @@ static smp_cpu_t *discover_cpus_acpi(acpi_rsdp_t *rsdp) {
         cpu->init_failed = false;
         cpu->park_address = nullptr;
         cpu->hartid = rintc_record->hartid;
-        cpu->is_bsp = rintc_record->hartid == g_bsp_hart_id;
+        cpu->is_bsp = rintc_record->hartid == g_riscv64_cpu_bsp_hart_id;
         cpu->next = cpus;
         cpus = cpu;
     }
@@ -233,11 +233,11 @@ smp_cpu_t *arch_smp_discover_cpus() {
 void arch_smp_initialize_aps(smp_cpu_t *cpu_list, ptm_address_space_t *address_space, uint64_t stack_pgcnt, uint64_t hhdm_offset) {
     uint64_t mode = 0;
     switch(address_space->level_count) {
-        case 3: mode = ARCH_CSR_SATP_MODE_SV39; break;
-        case 4: mode = ARCH_CSR_SATP_MODE_SV48; break;
-        case 5: mode = ARCH_CSR_SATP_MODE_SV57; break;
+        case 3: mode = RISCV64_CSR_SATP_MODE_SV39; break;
+        case 4: mode = RISCV64_CSR_SATP_MODE_SV48; break;
+        case 5: mode = RISCV64_CSR_SATP_MODE_SV57; break;
     }
-    uint64_t satp = ARCH_CSR_SATP_MAKE(mode, (uintptr_t) address_space->top_page_table);
+    uint64_t satp = RISCV64_CSR_SATP_MAKE(mode, (uintptr_t) address_space->top_page_table);
 
     for(smp_cpu_t *cpu = cpu_list; cpu != nullptr; cpu = cpu->next) {
         if(cpu->is_bsp) continue;
@@ -252,7 +252,7 @@ void arch_smp_initialize_aps(smp_cpu_t *cpu_list, ptm_address_space_t *address_s
         ap_info->satp = satp;
         ap_info->park_address = (uintptr_t) cpu->park_address;
 
-        sbiret_t ret = sbi_start_hart(cpu->hartid, (uint64_t) g_apinit_start, (uint64_t) ap_info);
+        riscv64_sbi_ret_t ret = riscv64_sbi_start_hart(cpu->hartid, (uint64_t) g_riscv64_apinit_start, (uint64_t) ap_info);
         cpu->init_failed = ret.error != 0;
 
         if(!cpu->init_failed) {

@@ -46,16 +46,16 @@ static log_sink_t g_qemu_debug_sink = {.level = LOG_LEVEL_DEBUG, .char_out = qem
     // Load E820
     e820_entry_t e820[E820_MAX];
     int e820_size = 0;
-    int_regs_t regs = {.edi = (uint32_t) &e820};
+    x86_64_bios_int_regs_t regs = {.edi = (uint32_t) &e820};
     while(e820_size < E820_MAX) {
         *((uint32_t *) (uintptr_t) (regs.edi + 20)) = 1;
         regs.eax = 0xE820;
         regs.ecx = 24;
         regs.edx = E820_MAGIC_NUMBER;
-        int_exec(0x15, &regs);
+        x86_64_bios_int_exec(0x15, &regs);
 
         e820_size++;
-        if(regs.eax != E820_MAGIC_NUMBER || (regs.eflags & INT_REGS_EFLAGS_CF) || regs.ebx == 0) break;
+        if(regs.eax != E820_MAGIC_NUMBER || (regs.eflags & X86_64_BIOS_INT_REGS_EFLAGS_CF) || regs.ebx == 0) break;
         regs.edi += 24;
     }
 

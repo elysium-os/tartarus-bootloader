@@ -1,8 +1,8 @@
 bits 32
 section .early
 
-global int_exec
-int_exec:
+global x86_64_bios_int_exec
+x86_64_bios_int_exec:
     mov al, byte [esp + 4]
     mov byte [.int_no], al                      ; Set the interrupt number
 

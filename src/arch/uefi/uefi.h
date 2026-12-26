@@ -12,6 +12,6 @@ extern log_sink_t g_uefi_log_sink;
 
 void uefi_bootservices_exit();
 
-static inline bool compare_guid(EFI_GUID *a, EFI_GUID *b) {
+static inline bool uefi_compare_guid(EFI_GUID *a, EFI_GUID *b) {
     return memcmp(a, b, sizeof(EFI_GUID)) == 0;
 }
